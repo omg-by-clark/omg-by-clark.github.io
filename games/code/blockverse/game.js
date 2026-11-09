@@ -1,8 +1,21 @@
-const WORLD_SIZE = 100;
+const LEGACY_WORLD_SIZE = 100;
 const CHUNK_SIZE = 10;
 const DEFAULT_TERRAIN_SEED = 48721;
 const WORLD_STORAGE_KEY = 'blockverse.worlds.v1';
 const WORLD_STORAGE_VERSION = 1;
+const SETTINGS_STORAGE_KEY = 'blockverse.settings.v1';
+const DEFAULT_GAME_SETTINGS = Object.freeze({
+    sneakKey: 'ShiftLeft',
+    commandKey: 'Slash',
+    placeKey: 'Mouse2',
+    craftKey: ['KeyC', 'KeySpace'],
+    settingsKeys: ['KeyC', 'KeyO'],
+    mouseSensitivity: 100,
+    fov: 74,
+    horizontalDistance: 2,
+    verticalDistance: 2,
+    transparentBlocks: true
+});
 const BLOCK_TYPE_IDS = ['air', 'grass', 'dirt', 'stone', 'bedrock', 'pine_wood', 'pine_planks', 'pine_leaves'];
 const PLAYER_HEIGHT = 1.75;
 const PLAYER_RADIUS = 0.32;
@@ -20,17 +33,39 @@ const MAX_REACH = 7;
 const MAX_PITCH = Math.PI / 2 - 0.01;
 const RESPAWN_DELAY_MS = 3000;
 const MAX_HEALTH = 10;
+const MAX_HUNGER = 20;
+const DEFAULT_HUNGER = 10;
+const BREAD_HUNGER = 5;
+const HEALTH_REGEN_DELAY_MS = 2000;
+const HEALTH_REGEN_INTERVAL_MS = 1000;
+const HEALTH_REGEN_INITIAL_HEARTS = 2;
 const VOID_DAMAGE_START_Y = -50;
 const VOID_DAMAGE_STEP = 10;
 const VOID_DAMAGE_AMOUNT = 0.5;
+const FALL_DAMAGE_START_BLOCKS = 4;
+const FALL_DAMAGE_PER_BLOCK = 0.25;
 const DOUBLE_SPACE_WINDOW_MS = 320;
 const FLY_SPEED = 7;
 const DROP_PICKUP_RADIUS = 1.15;
 const TOOL_SWING_DURATION_MS = 300;
+const PLAYER_ATTACK_COOLDOWN_MS = 200;
+const PLAYER_DAMAGE_COOLDOWN_MS = 200;
+const NPC_MAX_HEALTH = 10;
+const NPC_ATTACK_DAMAGE = 1;
+const NPC_ATTACK_COOLDOWN_MS = 800;
+const NPC_ATTACK_WINDUP_MS = 200;
+const NPC_ATTACK_REACH = 1.55;
+const NPC_DETECTION_RANGE = 32;
+const NPC_DEATH_ANIMATION_MS = 300;
+const COMBAT_FALL_WINDOW_MS = 5000;
+const RESPAWN_INVULNERABILITY_MS = 3000;
 const PLAYER_NAME = '玩家';
-const SPAWN_X = Math.floor(WORLD_SIZE / 2) + 0.5;
-const SPAWN_Z = Math.floor(WORLD_SIZE / 2) + 0.5;
+const SPAWN_X = 0.5;
+const SPAWN_Z = 0.5;
 const HOTBAR_SIZE = 10;
+const BACKPACK_SIZE = 60;
+const CRAFTING_SLOT_COUNT = 6;
+const INVENTORY_VERSION = 3;
 
 const BIOMES = {
     plains: { label: '草原 · Plains' },
@@ -64,8 +99,21 @@ const ITEM_DEFINITIONS = {
     wooden_axe: { label: '木斧', kind: 'tool', toolType: 'axe', tier: 'wood', icon: 'texture-packs/default-1/wooden-axe.png?v=reference-1' },
     wooden_pickaxe: { label: '木镐', kind: 'tool', toolType: 'pickaxe', tier: 'wood', icon: 'texture-packs/default-1/wooden-pickaxe.png?v=reference-4' },
     stone_axe: { label: '石斧', kind: 'tool', toolType: 'axe', tier: 'stone', icon: 'texture-packs/default-1/stone-axe.png?v=reference-1' },
-    stone_pickaxe: { label: '石镐', kind: 'tool', toolType: 'pickaxe', tier: 'stone', icon: 'texture-packs/default-1/stone-pickaxe.png?v=reference-4' }
+    stone_pickaxe: { label: '石镐', kind: 'tool', toolType: 'pickaxe', tier: 'stone', icon: 'texture-packs/default-1/stone-pickaxe.png?v=reference-4' },
+    npc_spawner: { label: 'NPC 生成器', kind: 'spawner', icon: 'texture-packs/default-1/npc-spawner.svg?v=1' },
+    bread: { label: '面包', kind: 'food', hunger: BREAD_HUNGER, icon: 'texture-packs/default-1/bread.png?v=2' },
+    apple: { label: '苹果', kind: 'food', hunger: 3, icon: 'texture-packs/default-1/apple.png?v=1' },
+    stick: { label: '木棍', kind: 'material', icon: 'texture-packs/default-1/stick.png?v=1' }
 };
+
+const CRAFTING_RECIPES = [
+    { id: 'pine_planks', label: '松树木板 ×4', ingredients: { pine_wood: 1 }, output: { itemId: 'pine_planks', count: 4 } },
+    { id: 'stick', label: '木棍 ×2', ingredients: { pine_planks: 2 }, output: { itemId: 'stick', count: 2 } },
+    { id: 'wooden_axe', label: '木斧', ingredients: { pine_planks: 4, stick: 2 }, output: { itemId: 'wooden_axe', count: 1 } },
+    { id: 'wooden_pickaxe', label: '木镐', ingredients: { pine_planks: 4, stick: 2 }, output: { itemId: 'wooden_pickaxe', count: 1 } },
+    { id: 'stone_axe', label: '石斧', ingredients: { stone: 3, stick: 2 }, output: { itemId: 'stone_axe', count: 1 } },
+    { id: 'stone_pickaxe', label: '石镐', ingredients: { stone: 3, stick: 2 }, output: { itemId: 'stone_pickaxe', count: 1 } }
+];
 
 const game = document.getElementById('game');
 const canvas = document.getElementById('world');
@@ -76,6 +124,9 @@ const inventoryScreen = document.getElementById('inventory-screen');
 const backpackGrid = document.getElementById('backpack-grid');
 const inventoryCloseButton = document.getElementById('inventory-close');
 const inventoryStatus = document.getElementById('inventory-status');
+const craftingGrid = document.getElementById('crafting-grid');
+const craftingResults = document.getElementById('crafting-results');
+const craftButton = document.getElementById('craft-button');
 const breakProgress = document.getElementById('break-progress');
 const breakLabel = document.getElementById('break-label');
 const breakFill = document.getElementById('break-fill');
@@ -99,10 +150,31 @@ const saveExitButton = document.getElementById('save-exit');
 const worldModeInput = document.getElementById('world-mode');
 const modeLabel = document.getElementById('mode-label');
 const healthBar = document.getElementById('health-bar');
+const hungerBar = document.getElementById('hunger-bar');
 const commandConsole = document.getElementById('command-console');
 const commandLog = document.getElementById('command-log');
 const commandForm = document.getElementById('command-form');
 const commandInput = document.getElementById('command-input');
+const gameLoading = document.getElementById('game-loading');
+const gameLoadingTitle = document.getElementById('game-loading-title');
+const gameLoadingDetail = document.getElementById('game-loading-detail');
+const gameLoadingFill = document.getElementById('game-loading-fill');
+const gameLoadingBack = document.getElementById('game-loading-back');
+const attackCooldown = document.getElementById('attack-cooldown');
+const attackCooldownCircle = document.getElementById('attack-cooldown-circle');
+const settingsScreen = document.getElementById('settings-screen');
+const settingsCloseButton = document.getElementById('settings-close');
+const settingsStatus = document.getElementById('settings-status');
+const mouseSensitivityInput = document.getElementById('mouse-sensitivity');
+const mouseSensitivityValue = document.getElementById('mouse-sensitivity-value');
+const fovInput = document.getElementById('fov');
+const fovValue = document.getElementById('fov-value');
+const horizontalDistanceInput = document.getElementById('horizontal-distance');
+const horizontalDistanceValue = document.getElementById('horizontal-distance-value');
+const verticalDistanceInput = document.getElementById('vertical-distance');
+const verticalDistanceValue = document.getElementById('vertical-distance-value');
+const transparentBlocksInput = document.getElementById('transparent-blocks');
+const settingBindingButtons = [...document.querySelectorAll('[data-binding]')];
 
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
@@ -138,6 +210,8 @@ const worldGroup = new THREE.Group();
 scene.add(worldGroup);
 const dropGroup = new THREE.Group();
 scene.add(dropGroup);
+const npcGroup = new THREE.Group();
+scene.add(npcGroup);
 const faceHighlight = new THREE.Group();
 const faceLightness = new THREE.Mesh(facePlaneGeometry, new THREE.MeshBasicMaterial({
     color: 0xffffff, transparent: true, opacity: 0.1, depthWrite: false, side: THREE.DoubleSide
@@ -208,13 +282,19 @@ scene.add(sun);
 const keys = new Set();
 const worldBlocks = new Map();
 const chunkGroups = new Map();
-const surfaceHeights = new Int16Array(WORLD_SIZE * WORLD_SIZE);
-const surfaceBiomes = new Array(WORLD_SIZE * WORLD_SIZE).fill('plains');
+const terrainColumnCache = new Map();
+const terrainChunkBlocks = new Map();
+const loadedTerrainChunks = new Set();
+const renderedChunkKeys = new Set();
 const worldEdits = new Map();
 const editOriginalBlocks = new Map();
+let desiredRenderedChunks = new Set();
+let chunkLoadQueue = [];
+let chunkStreamSignature = '';
 let currentTerrainSeed = DEFAULT_TERRAIN_SEED;
 let activeWorld = null;
 let worldActive = false;
+let worldLoading = false;
 let saveTimer = 0;
 let jumpQueuedUntil = 0;
 let cameraStepOffset = 0;
@@ -222,25 +302,45 @@ let isDead = false;
 let respawnAt = 0;
 let spawnY = 5;
 let inventoryOpen = false;
+let settingsOpen = false;
+let bindingCaptureName = '';
 let selectedSlot = 0;
-let hotbarItems = ['grass', 'dirt', 'stone', 'bedrock', 'pine_wood', 'pine_planks', 'pine_leaves', null, null, null];
-let backpackItems = ['wooden_axe', 'wooden_pickaxe', 'stone_axe', 'stone_pickaxe'];
+let hotbarItems = Array(HOTBAR_SIZE).fill(null);
+let backpackItems = [];
+let carriedItem = null;
 const itemCounts = new Map();
+const craftingSlots = Array(CRAFTING_SLOT_COUNT).fill(null);
+let selectedCraftingRecipeId = '';
 let survivalInventoryState = null;
 let creativeInventoryState = null;
 let currentGameMode = 'survival';
 let health = MAX_HEALTH;
 let previousHealth = MAX_HEALTH;
+let hunger = DEFAULT_HUNGER;
 let damageFlashUntil = 0;
+let nextHealthRegenAt = Infinity;
+let healthRegenBurstPending = false;
 let lastVoidDamageLevel = 0;
+let fallPeakY = 0;
 let lastSpaceTapAt = -Infinity;
 let commandOpen = false;
 let miningHeld = false;
 let toolSwingStartedAt = -Infinity;
+let nextPlayerAttackAt = 0;
+let nextPlayerDamageAt = 0;
+let respawnInvulnerableUntil = 0;
+let lastPlayerCombatHit = null;
 let miningTargetKey = '';
 let miningStartedAt = 0;
 let miningDurationMs = 0;
 const droppedItems = [];
+const npcs = [];
+let nextNpcId = 1;
+
+const carriedItemElement = document.createElement('div');
+carriedItemElement.className = 'carried-item';
+carriedItemElement.hidden = true;
+document.body.append(carriedItemElement);
 
 const player = {
     pos: new THREE.Vector3(SPAWN_X, spawnY, SPAWN_Z),
@@ -251,7 +351,8 @@ const player = {
     sprinting: false,
     sprintArmed: false,
     sneaking: false,
-    flying: false
+    flying: false,
+    knockback: new THREE.Vector3()
 };
 
 class PerlinNoise {
@@ -384,30 +485,85 @@ function writeWorldCollection(worlds) {
     }
 }
 
+function clampInteger(value, minimum, maximum, fallback) {
+    const number = Math.round(Number(value));
+    return Number.isFinite(number) ? Math.max(minimum, Math.min(maximum, number)) : fallback;
+}
+
+function loadGameSettings() {
+    const defaults = { ...DEFAULT_GAME_SETTINGS, settingsKeys: [...DEFAULT_GAME_SETTINGS.settingsKeys] };
+    if (!hasWorldStorageConsent()) return defaults;
+    try {
+        const saved = JSON.parse(localStorage.getItem(SETTINGS_STORAGE_KEY) || 'null');
+        if (!saved || typeof saved !== 'object') return defaults;
+        for (const name of ['sneakKey', 'commandKey', 'placeKey', 'craftKey']) {
+            if (typeof saved[name] === 'string' && saved[name]) defaults[name] = saved[name];
+        }
+        if (Array.isArray(saved.settingsKeys) && saved.settingsKeys.some((key) => typeof key === 'string' && key)) {
+            defaults.settingsKeys = saved.settingsKeys.filter((key) => typeof key === 'string' && key).slice(0, 2);
+        }
+        defaults.horizontalDistance = clampInteger(saved.horizontalDistance, 1, 8, defaults.horizontalDistance);
+        defaults.verticalDistance = clampInteger(saved.verticalDistance, 1, 6, defaults.verticalDistance);
+        defaults.mouseSensitivity = clampInteger(saved.mouseSensitivity, 10, 200, defaults.mouseSensitivity);
+        defaults.fov = clampInteger(saved.fov, 50, 90, defaults.fov);
+        if (typeof saved.transparentBlocks === 'boolean') defaults.transparentBlocks = saved.transparentBlocks;
+    } catch (error) {
+        console.warn('无法读取 Blockverse 设置。', error);
+    }
+    return defaults;
+}
+
+function saveGameSettings() {
+    if (!hasWorldStorageConsent()) return false;
+    try {
+        localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(gameSettings));
+        return true;
+    } catch (error) {
+        console.warn('无法保存 Blockverse 设置。', error);
+        return false;
+    }
+}
+
+const gameSettings = loadGameSettings();
+
 function encodeWorldEdits() {
     const encoded = [];
     for (const [key, blockType] of worldEdits) {
         const [x, y, z] = parseKey(key);
         const typeId = BLOCK_TYPE_IDS.indexOf(blockType);
         if (!inWorldXZ(x, z) || y < 0 || y >= MAX_PLACE_HEIGHT || typeId < 0) continue;
-        const coordinate = x + z * WORLD_SIZE + y * WORLD_SIZE * WORLD_SIZE;
-        encoded.push(coordinate * BLOCK_TYPE_IDS.length + typeId);
+        encoded.push(`${x.toString(36)}.${y.toString(36)}.${z.toString(36)}.${typeId.toString(36)}`);
     }
-    encoded.sort((a, b) => a - b);
-    return encoded.map((value) => value.toString(36)).join(',');
+    encoded.sort();
+    return `v2;${encoded.join(',')}`;
 }
 
 function decodeWorldEdits(encoded) {
     if (!encoded || typeof encoded !== 'string') return [];
     const edits = [];
+    if (encoded.startsWith('v2;')) {
+        for (const token of encoded.slice(3).split(',')) {
+            if (!token) continue;
+            const [xText, yText, zText, typeText] = token.split('.');
+            const x = parseInt(xText, 36);
+            const y = parseInt(yText, 36);
+            const z = parseInt(zText, 36);
+            const typeId = parseInt(typeText, 36);
+            const blockType = BLOCK_TYPE_IDS[typeId];
+            if ([x, y, z, typeId].every(Number.isSafeInteger) && y >= 0 && y < MAX_PLACE_HEIGHT && blockType) {
+                edits.push({ x, y, z, blockType });
+            }
+        }
+        return edits;
+    }
     for (const token of encoded.split(',')) {
         const value = parseInt(token, 36);
         if (!Number.isSafeInteger(value) || value < 0) continue;
         const typeId = value % BLOCK_TYPE_IDS.length;
         const coordinate = Math.floor(value / BLOCK_TYPE_IDS.length);
-        const x = coordinate % WORLD_SIZE;
-        const z = Math.floor(coordinate / WORLD_SIZE) % WORLD_SIZE;
-        const y = Math.floor(coordinate / (WORLD_SIZE * WORLD_SIZE));
+        const x = coordinate % LEGACY_WORLD_SIZE;
+        const z = Math.floor(coordinate / LEGACY_WORLD_SIZE) % LEGACY_WORLD_SIZE;
+        const y = Math.floor(coordinate / (LEGACY_WORLD_SIZE * LEGACY_WORLD_SIZE));
         const blockType = BLOCK_TYPE_IDS[typeId];
         if (inWorldXZ(x, z) && y >= 0 && y < MAX_PLACE_HEIGHT && blockType) edits.push({ x, y, z, blockType });
     }
@@ -419,11 +575,13 @@ function makeWorldId() {
 }
 
 function setStorageStatus(message, isError = false) {
+    if (!worldStorageStatus) return;
     worldStorageStatus.textContent = message;
     worldStorageStatus.classList.toggle('error', isError);
 }
 
 function updateStorageAvailability() {
+    if (!createWorldForm) return hasWorldStorageConsent();
     const createButton = createWorldForm.querySelector('button[type="submit"]');
     const available = hasWorldStorageConsent();
     createButton.disabled = !available;
@@ -436,6 +594,7 @@ function updateStorageAvailability() {
 }
 
 function renderSavedWorlds() {
+    if (!savedWorldCount || !savedWorldList) return;
     const worlds = readWorldCollection().sort((a, b) => (b.u || 0) - (a.u || 0));
     savedWorldCount.textContent = `${worlds.length} 个世界`;
     savedWorldList.replaceChildren();
@@ -464,7 +623,9 @@ function renderSavedWorlds() {
         playButton.type = 'button';
         playButton.className = 'text-button';
         playButton.textContent = '进入';
-        playButton.addEventListener('click', () => loadWorld(world));
+        playButton.addEventListener('click', () => {
+            location.href = `game.html?world=${encodeURIComponent(world.i)}`;
+        });
         const deleteButton = document.createElement('button');
         deleteButton.type = 'button';
         deleteButton.className = 'text-button saved-world-delete';
@@ -485,12 +646,14 @@ function renderSavedWorlds() {
 }
 
 function showMainMenu() {
+    if (!mainMenu || !worldsMenu || !frontEnd) return;
     mainMenu.hidden = false;
     worldsMenu.hidden = true;
     frontEnd.hidden = false;
 }
 
 function showWorldsMenu() {
+    if (!mainMenu || !worldsMenu || !frontEnd) return;
     mainMenu.hidden = true;
     worldsMenu.hidden = false;
     frontEnd.hidden = false;
@@ -515,7 +678,7 @@ function loadBlockMaterial(blockType, faceNumber) {
     const materialOptions = {
         color: 0xffffff,
         map: loadTexture(path),
-        alphaTest: definition.alphaTest || 0,
+        alphaTest: gameSettings.transparentBlocks ? definition.alphaTest || 0 : 0,
         side: definition.alphaTest ? THREE.DoubleSide : THREE.FrontSide,
         polygonOffset: Boolean(definition.alphaTest),
         polygonOffsetFactor: definition.alphaTest ? -1 : 0,
@@ -547,12 +710,8 @@ function parseKey(key) {
     return key.split(',').map(Number);
 }
 
-function columnIndex(x, z) {
-    return z * WORLD_SIZE + x;
-}
-
 function inWorldXZ(x, z) {
-    return x >= 0 && x < WORLD_SIZE && z >= 0 && z < WORLD_SIZE;
+    return Number.isFinite(x) && Number.isFinite(z);
 }
 
 function blockAt(x, y, z) {
@@ -565,8 +724,8 @@ function isSolidAt(x, y, z) {
 
 function shouldRenderBlockFace(blockType, neighborType) {
     if (neighborType === 'air') return true;
-    const currentIsTransparent = Boolean(BLOCK_DEFINITIONS[blockType].alphaTest);
-    const neighborIsTransparent = Boolean(BLOCK_DEFINITIONS[neighborType].alphaTest);
+    const currentIsTransparent = gameSettings.transparentBlocks && Boolean(BLOCK_DEFINITIONS[blockType].alphaTest);
+    const neighborIsTransparent = gameSettings.transparentBlocks && Boolean(BLOCK_DEFINITIONS[neighborType].alphaTest);
     if (currentIsTransparent && neighborIsTransparent) return false;
     return currentIsTransparent !== neighborIsTransparent;
 }
@@ -576,7 +735,7 @@ function smoothStep(edgeStart, edgeEnd, value) {
     return amount * amount * (3 - 2 * amount);
 }
 
-function terrainColumn(x, z) {
+function calculateTerrainColumn(x, z) {
     const broad = heightNoise.fbm(x * 0.016, z * 0.016, 4);
     const climate = biomeNoise.fbm(x * 0.019 + 37, z * 0.019 - 19, 4);
     const detail = detailNoise.fbm(x * 0.055, z * 0.055, 3);
@@ -587,37 +746,10 @@ function terrainColumn(x, z) {
     return { biome, topY };
 }
 
-const TERRAIN_SMOOTHING_NEIGHBORS = [
-    [-1, -1], [0, -1], [1, -1],
-    [-1, 0],           [1, 0],
-    [-1, 1],  [0, 1],  [1, 1]
-];
-
-function smoothTerrainHeights() {
-    const nextHeights = new Int16Array(surfaceHeights.length);
-    for (let pass = 0; pass < 32; pass++) {
-        nextHeights.set(surfaceHeights);
-        let changed = false;
-        for (let x = 0; x < WORLD_SIZE; x++) {
-            for (let z = 0; z < WORLD_SIZE; z++) {
-                const index = columnIndex(x, z);
-                let smoothedHeight = surfaceHeights[index];
-                for (const [dx, dz] of TERRAIN_SMOOTHING_NEIGHBORS) {
-                    const neighborX = x + dx;
-                    const neighborZ = z + dz;
-                    if (!inWorldXZ(neighborX, neighborZ)) continue;
-                    const neighborHeight = surfaceHeights[columnIndex(neighborX, neighborZ)];
-                    smoothedHeight = Math.min(smoothedHeight, neighborHeight + 1);
-                }
-                if (smoothedHeight !== surfaceHeights[index]) {
-                    nextHeights[index] = smoothedHeight;
-                    changed = true;
-                }
-            }
-        }
-        surfaceHeights.set(nextHeights);
-        if (!changed) break;
-    }
+function terrainColumn(x, z) {
+    const key = `${x},${z}`;
+    if (!terrainColumnCache.has(key)) terrainColumnCache.set(key, calculateTerrainColumn(x, z));
+    return terrainColumnCache.get(key);
 }
 
 function deterministicCell(x, z, salt = 0) {
@@ -627,9 +759,37 @@ function deterministicCell(x, z, salt = 0) {
     return ((value ^ value >>> 16) >>> 0) / 4294967296;
 }
 
-function growPineTree(x, groundY, z, treeHeight) {
-    for (let y = groundY + 1; y <= groundY + treeHeight; y++) {
-        worldBlocks.set(keyOf(x, y, z), 'pine_wood');
+function isTreeCandidate(x, z) {
+    if (terrainColumn(x, z).biome !== 'forest') return false;
+    if (Math.hypot(x + 0.5 - SPAWN_X, z + 0.5 - SPAWN_Z) < 7) return false;
+    return deterministicCell(x, z, 0) <= 0.055;
+}
+
+function isTreeRoot(x, z) {
+    if (!isTreeCandidate(x, z)) return false;
+    const priority = deterministicCell(x, z, 2);
+    for (let dx = -3; dx <= 3; dx++) {
+        for (let dz = -3; dz <= 3; dz++) {
+            if ((!dx && !dz) || !isTreeCandidate(x + dx, z + dz)) continue;
+            const neighborPriority = deterministicCell(x + dx, z + dz, 2);
+            if (neighborPriority < priority || (neighborPriority === priority && (dx < 0 || (!dx && dz < 0)))) return false;
+        }
+    }
+    return true;
+}
+
+function setGeneratedBlock(blockKeys, x, y, z, blockType) {
+    if (y < 0 || y >= MAX_PLACE_HEIGHT) return;
+    const key = keyOf(x, y, z);
+    worldBlocks.set(key, blockType);
+    blockKeys.add(key);
+}
+
+function growPineTreeInChunk(x, groundY, z, treeHeight, bounds, blockKeys) {
+    if (x >= bounds.startX && x < bounds.endX && z >= bounds.startZ && z < bounds.endZ) {
+        for (let y = groundY + 1; y <= groundY + treeHeight; y++) {
+            setGeneratedBlock(blockKeys, x, y, z, 'pine_wood');
+        }
     }
     const crownBase = groundY + treeHeight - 2;
     const crownTop = groundY + treeHeight + 2;
@@ -642,58 +802,167 @@ function growPineTree(x, groundY, z, treeHeight) {
                 if (radius === 2 && Math.abs(dx) === 2 && Math.abs(dz) === 2) continue;
                 const leafX = x + dx;
                 const leafZ = z + dz;
-                if (!inWorldXZ(leafX, leafZ)) continue;
+                if (leafX < bounds.startX || leafX >= bounds.endX || leafZ < bounds.startZ || leafZ >= bounds.endZ) continue;
                 const leafKey = keyOf(leafX, y, leafZ);
-                if (!worldBlocks.has(leafKey)) worldBlocks.set(leafKey, 'pine_leaves');
+                if (!worldBlocks.has(leafKey)) setGeneratedBlock(blockKeys, leafX, y, leafZ, 'pine_leaves');
             }
         }
     }
-    for (let y = groundY + 1; y <= groundY + treeHeight; y++) {
-        worldBlocks.set(keyOf(x, y, z), 'pine_wood');
-    }
 }
 
-function createInitialWorld() {
-    worldBlocks.clear();
-    surfaceHeights.fill(0);
-    surfaceBiomes.fill('plains');
-    const treeLocations = [];
-    for (let x = 0; x < WORLD_SIZE; x++) {
-        for (let z = 0; z < WORLD_SIZE; z++) {
-            const { biome, topY } = terrainColumn(x, z);
-            surfaceHeights[columnIndex(x, z)] = topY;
-            surfaceBiomes[columnIndex(x, z)] = biome;
-        }
-    }
-    smoothTerrainHeights();
-    for (let x = 0; x < WORLD_SIZE; x++) {
-        for (let z = 0; z < WORLD_SIZE; z++) {
-            const topY = surfaceHeights[columnIndex(x, z)];
+function generateTerrainChunk(cx, cz) {
+    const terrainKey = `${cx},${cz}`;
+    if (loadedTerrainChunks.has(terrainKey)) return;
+    const blockKeys = new Set();
+    const bounds = {
+        startX: cx * CHUNK_SIZE,
+        endX: (cx + 1) * CHUNK_SIZE,
+        startZ: cz * CHUNK_SIZE,
+        endZ: (cz + 1) * CHUNK_SIZE
+    };
+    for (let x = bounds.startX; x < bounds.endX; x++) {
+        for (let z = bounds.startZ; z < bounds.endZ; z++) {
+            const { topY } = terrainColumn(x, z);
             for (let y = 0; y <= topY; y++) {
                 let blockType = 'stone';
                 if (y === 0) blockType = 'bedrock';
                 else if (y === topY) blockType = 'grass';
                 else if (y >= topY - 2) blockType = 'dirt';
-                worldBlocks.set(keyOf(x, y, z), blockType);
+                setGeneratedBlock(blockKeys, x, y, z, blockType);
             }
         }
     }
-    for (let x = 3; x < WORLD_SIZE - 3; x++) {
-        for (let z = 3; z < WORLD_SIZE - 3; z++) {
-            const index = columnIndex(x, z);
-            if (surfaceBiomes[index] !== 'forest') continue;
-            if (Math.hypot(x + 0.5 - SPAWN_X, z + 0.5 - SPAWN_Z) < 7) continue;
-            if (deterministicCell(x, z, 0) > 0.055) continue;
-            if (treeLocations.some(([tx, tz]) => Math.abs(tx - x) < 4 && Math.abs(tz - z) < 4)) continue;
-            treeLocations.push([x, z]);
+    for (let x = bounds.startX - 2; x < bounds.endX + 2; x++) {
+        for (let z = bounds.startZ - 2; z < bounds.endZ + 2; z++) {
+            if (!isTreeRoot(x, z)) continue;
             const treeHeight = 4 + Math.floor(deterministicCell(x, z, 1) * 3);
-            growPineTree(x, surfaceHeights[index], z, treeHeight);
+            growPineTreeInChunk(x, terrainColumn(x, z).topY, z, treeHeight, bounds, blockKeys);
         }
     }
+    for (const [key, blockType] of worldEdits) {
+        const [x, y, z] = parseKey(key);
+        if (chunkCoordinate(x) !== cx || chunkCoordinate(z) !== cz) continue;
+        if (!editOriginalBlocks.has(key)) editOriginalBlocks.set(key, blockAt(x, y, z));
+        if (blockType === 'air') worldBlocks.delete(key);
+        else setGeneratedBlock(blockKeys, x, y, z, blockType);
+    }
+    terrainChunkBlocks.set(terrainKey, blockKeys);
+    loadedTerrainChunks.add(terrainKey);
+}
+
+function unloadTerrainChunk(cx, cz) {
+    const terrainKey = `${cx},${cz}`;
+    const blockKeys = terrainChunkBlocks.get(terrainKey);
+    if (blockKeys) {
+        for (const key of blockKeys) worldBlocks.delete(key);
+    }
+    terrainChunkBlocks.delete(terrainKey);
+    loadedTerrainChunks.delete(terrainKey);
+    const startX = cx * CHUNK_SIZE;
+    const startZ = cz * CHUNK_SIZE;
+    for (let x = startX; x < startX + CHUNK_SIZE; x++) {
+        for (let z = startZ; z < startZ + CHUNK_SIZE; z++) terrainColumnCache.delete(`${x},${z}`);
+    }
+}
+
+function createInitialWorld() {
+    worldBlocks.clear();
+    terrainColumnCache.clear();
+    terrainChunkBlocks.clear();
+    loadedTerrainChunks.clear();
+    renderedChunkKeys.clear();
     const spawnColumnX = Math.floor(SPAWN_X);
     const spawnColumnZ = Math.floor(SPAWN_Z);
-    spawnY = surfaceHeights[columnIndex(spawnColumnX, spawnColumnZ)] + 1.04;
+    spawnY = terrainColumn(spawnColumnX, spawnColumnZ).topY + 1.04;
     player.pos.set(SPAWN_X, spawnY, SPAWN_Z);
+}
+
+function createNpcPart(width, height, depth, x, y, z, material) {
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(width, height, depth), material);
+    mesh.position.set(x, y, z);
+    mesh.userData.npcBody = true;
+    return mesh;
+}
+
+function createNpcModel() {
+    const root = new THREE.Group();
+    const bodyMaterial = new THREE.MeshLambertMaterial({ color: 0x174f30 });
+    const eyeMaterial = new THREE.MeshBasicMaterial({ color: 0xffffff });
+    const headPivot = new THREE.Group();
+    headPivot.position.y = 1.2;
+    const head = createNpcPart(0.68, 0.64, 0.62, 0, 0.31, 0, bodyMaterial);
+    const torso = createNpcPart(0.76, 0.86, 0.42, 0, 0.82, 0, bodyMaterial);
+    const leftArm = createNpcPart(0.22, 0.82, 0.26, -0.51, 0.82, 0, bodyMaterial);
+    const rightArm = createNpcPart(0.22, 0.82, 0.26, 0.51, 0.82, 0, bodyMaterial);
+    const leftLeg = createNpcPart(0.29, 0.76, 0.31, -0.22, 0.25, 0, bodyMaterial);
+    const rightLeg = createNpcPart(0.29, 0.76, 0.31, 0.22, 0.25, 0, bodyMaterial);
+    root.add(torso, leftArm, rightArm, leftLeg, rightLeg);
+    const leftEye = createNpcPart(0.13, 0.14, 0.035, -0.17, 0.38, -0.322, eyeMaterial);
+    const rightEye = createNpcPart(0.13, 0.14, 0.035, 0.17, 0.38, -0.322, eyeMaterial);
+    leftEye.userData.npcBody = false;
+    rightEye.userData.npcBody = false;
+    headPivot.add(head, leftEye, rightEye);
+    root.add(headPivot);
+    root.userData.bodyMaterial = bodyMaterial;
+    root.userData.eyeMaterial = eyeMaterial;
+    root.userData.limbs = { leftArm, rightArm, leftLeg, rightLeg };
+    root.userData.headPivot = headPivot;
+    return root;
+}
+
+function spawnNpcAt(x, y, z, savedHealth = NPC_MAX_HEALTH) {
+    const npc = {
+        id: nextNpcId++,
+        pos: new THREE.Vector3(x, y, z),
+        velocity: new THREE.Vector3(),
+        health: Math.max(0.5, Math.min(NPC_MAX_HEALTH, Number(savedHealth) || NPC_MAX_HEALTH)),
+        onGround: false,
+        fallPeakY: y,
+        nextAttackAt: 0,
+        inAttackRange: false,
+        knockbackUntil: 0,
+        hitFlashUntil: 0,
+        dying: false,
+        deathStartedAt: 0,
+        deathDirection: new THREE.Vector3(0, 0, 1),
+        group: createNpcModel()
+    };
+    npc.group.position.copy(npc.pos);
+    npc.group.userData.npcId = npc.id;
+    npcGroup.add(npc.group);
+    npcs.push(npc);
+    return npc;
+}
+
+function clearNpcs() {
+    for (const npc of npcs) {
+        npcGroup.remove(npc.group);
+        npc.group.traverse((child) => {
+            if (child.isMesh) child.geometry?.dispose();
+        });
+        npc.group.userData.bodyMaterial?.dispose();
+        npc.group.userData.eyeMaterial?.dispose();
+    }
+    npcs.length = 0;
+    nextNpcId = 1;
+}
+
+function serializeNpcs() {
+    return npcs.filter((npc) => !npc.dying).map((npc) => ({
+        x: Math.round(npc.pos.x * 100) / 100,
+        y: Math.round(npc.pos.y * 100) / 100,
+        z: Math.round(npc.pos.z * 100) / 100,
+        h: Math.round(npc.health * 100) / 100
+    }));
+}
+
+function loadSavedNpcs(savedNpcs) {
+    clearNpcs();
+    if (!Array.isArray(savedNpcs)) return;
+    for (const saved of savedNpcs.slice(0, 128)) {
+        if (![saved?.x, saved?.y, saved?.z, saved?.h].every(Number.isFinite)) continue;
+        spawnNpcAt(saved.x, saved.y, saved.z, saved.h);
+    }
 }
 
 const NEIGHBOR_DIRECTIONS = [
@@ -731,16 +1000,21 @@ function chunkKey(cx, cy, cz) {
     return `${cx},${cy},${cz}`;
 }
 
-function rebuildChunk(cx, cy, cz) {
-    const key = chunkKey(cx, cy, cz);
-    const previousGroup = chunkGroups.get(key);
-    if (previousGroup) {
-        worldGroup.remove(previousGroup);
-        previousGroup.traverse((child) => {
+function disposeRenderedChunk(key) {
+    const group = chunkGroups.get(key);
+    if (group) {
+        worldGroup.remove(group);
+        group.traverse((child) => {
             if (child.isMesh && child.geometry) child.geometry.dispose();
         });
         chunkGroups.delete(key);
     }
+    renderedChunkKeys.delete(key);
+}
+
+function rebuildChunk(cx, cy, cz) {
+    const key = chunkKey(cx, cy, cz);
+    disposeRenderedChunk(key);
     const faceBuckets = {};
     for (const blockType of Object.keys(blockMaterials)) {
         for (let materialIndex = 0; materialIndex < 5; materialIndex++) {
@@ -786,28 +1060,99 @@ function rebuildChunk(cx, cy, cz) {
         worldGroup.add(chunkGroup);
         chunkGroups.set(key, chunkGroup);
     }
+    renderedChunkKeys.add(key);
 }
 
 function clearRenderedWorld() {
-    for (const group of [...worldGroup.children]) {
-        group.traverse((child) => {
-            if (child.isMesh && child.geometry) child.geometry.dispose();
-        });
-        worldGroup.remove(group);
-    }
-    chunkGroups.clear();
+    for (const key of [...renderedChunkKeys]) disposeRenderedChunk(key);
+    desiredRenderedChunks.clear();
+    chunkLoadQueue = [];
+    chunkStreamSignature = '';
 }
 
-function rebuildAllChunks() {
-    clearRenderedWorld();
-    const chunks = new Set();
-    for (const key of worldBlocks.keys()) {
-        const [x, y, z] = parseKey(key);
-        chunks.add(chunkKey(chunkCoordinate(x), chunkCoordinate(y), chunkCoordinate(z)));
+function waitForNextFrame() {
+    return new Promise((resolve) => requestAnimationFrame(resolve));
+}
+
+function setGameLoading(title, detail, progress = 0, failed = false) {
+    if (!gameLoading) return;
+    gameLoading.hidden = false;
+    gameLoadingTitle.textContent = title;
+    gameLoadingDetail.textContent = detail;
+    gameLoadingFill.style.width = `${Math.max(0, Math.min(100, progress))}%`;
+    gameLoadingBack.hidden = !failed;
+}
+
+const MAX_TERRAIN_CHUNK_Y = Math.floor((MAX_PLACE_HEIGHT - 1) / CHUNK_SIZE);
+
+function refreshChunkStreaming(force = false) {
+    if (!worldActive && !worldLoading) return;
+    const playerChunkX = chunkCoordinate(player.pos.x);
+    const playerChunkY = Math.max(0, Math.min(MAX_TERRAIN_CHUNK_Y, chunkCoordinate(player.pos.y)));
+    const playerChunkZ = chunkCoordinate(player.pos.z);
+    const horizontal = gameSettings.horizontalDistance;
+    const vertical = gameSettings.verticalDistance;
+    const signature = `${playerChunkX},${playerChunkY},${playerChunkZ}:${horizontal},${vertical}`;
+    if (!force && signature === chunkStreamSignature) return;
+    chunkStreamSignature = signature;
+    const nextRendered = new Set();
+    const nextTerrain = new Set();
+    const candidates = [];
+    for (let dx = -horizontal; dx <= horizontal; dx++) {
+        for (let dz = -horizontal; dz <= horizontal; dz++) {
+            const cx = playerChunkX + dx;
+            const cz = playerChunkZ + dz;
+            nextTerrain.add(`${cx},${cz}`);
+            const minY = Math.max(0, playerChunkY - vertical);
+            const maxY = Math.min(MAX_TERRAIN_CHUNK_Y, playerChunkY + vertical);
+            for (let cy = minY; cy <= maxY; cy++) {
+                const key = chunkKey(cx, cy, cz);
+                nextRendered.add(key);
+                if (!renderedChunkKeys.has(key)) {
+                    const distance = dx * dx + dz * dz + (cy - playerChunkY) * (cy - playerChunkY);
+                    candidates.push({ key, distance });
+                }
+            }
+        }
     }
-    for (const key of chunks) {
+    for (const key of [...renderedChunkKeys]) {
+        if (!nextRendered.has(key)) disposeRenderedChunk(key);
+    }
+    for (const key of [...loadedTerrainChunks]) {
+        if (!nextTerrain.has(key)) {
+            const [cx, cz] = parseKey(key);
+            unloadTerrainChunk(cx, cz);
+        }
+    }
+    for (const key of [...terrainColumnCache.keys()]) {
+        const [x, z] = parseKey(key);
+        if (!nextTerrain.has(`${chunkCoordinate(x)},${chunkCoordinate(z)}`)) terrainColumnCache.delete(key);
+    }
+    candidates.sort((a, b) => a.distance - b.distance);
+    desiredRenderedChunks = nextRendered;
+    chunkLoadQueue = candidates.map((candidate) => candidate.key);
+}
+
+function processNextChunk() {
+    while (chunkLoadQueue.length) {
+        const key = chunkLoadQueue.shift();
+        if (!desiredRenderedChunks.has(key) || renderedChunkKeys.has(key)) continue;
         const [cx, cy, cz] = parseKey(key);
+        generateTerrainChunk(cx, cz);
         rebuildChunk(cx, cy, cz);
+        return true;
+    }
+    return false;
+}
+
+async function loadInitialChunksAsync() {
+    refreshChunkStreaming(true);
+    const total = chunkLoadQueue.length;
+    let loaded = 0;
+    while (processNextChunk()) {
+        loaded++;
+        setGameLoading('正在生成世界', `构建区块 ${loaded} / ${total}`, 20 + (total ? loaded / total : 1) * 78);
+        await waitForNextFrame();
     }
 }
 
@@ -817,7 +1162,9 @@ function rebuildChunksAround(x, y, z) {
         chunks.add(chunkKey(chunkCoordinate(x + dx), chunkCoordinate(y + dy), chunkCoordinate(z + dz)));
     }
     for (const key of chunks) {
+        if (!desiredRenderedChunks.has(key)) continue;
         const [cx, cy, cz] = parseKey(key);
+        generateTerrainChunk(cx, cz);
         rebuildChunk(cx, cy, cz);
     }
 }
@@ -827,12 +1174,7 @@ function applySavedEdits(encoded) {
     editOriginalBlocks.clear();
     for (const edit of decodeWorldEdits(encoded)) {
         const key = keyOf(edit.x, edit.y, edit.z);
-        const original = blockAt(edit.x, edit.y, edit.z);
-        if (edit.blockType === original) continue;
-        editOriginalBlocks.set(key, original);
         worldEdits.set(key, edit.blockType);
-        if (edit.blockType === 'air') worldBlocks.delete(key);
-        else worldBlocks.set(key, edit.blockType);
     }
 }
 
@@ -850,7 +1192,9 @@ function saveActiveWorld() {
         m: activeWorld.m,
         u: Date.now(),
         e: encodeWorldEdits(),
+        npcs: serializeNpcs(),
         h: health,
+        f: hunger,
         p: serializeSurvivalInventory()
     };
     worlds[index] = saved;
@@ -881,42 +1225,66 @@ function setEditedBlock(x, y, z, blockType) {
         worldEdits.set(key, blockType);
     }
     if (blockType === 'air') worldBlocks.delete(key);
-    else worldBlocks.set(key, blockType);
+    else {
+        worldBlocks.set(key, blockType);
+        const terrainKey = `${chunkCoordinate(x)},${chunkCoordinate(z)}`;
+        terrainChunkBlocks.get(terrainKey)?.add(key);
+    }
     scheduleWorldSave();
 }
 
-function finishLoadingWorld(world) {
-    activeWorld = {
-        ...world,
-        m: GAME_MODES[world.m] ? world.m : 'creative',
-        e: typeof world.e === 'string' ? world.e : ''
-    };
-    configureTerrainSeed(activeWorld.s);
-    clearDroppedItems();
-    commandLog.replaceChildren();
-    commandConsole.hidden = true;
-    createInitialWorld();
-    applySavedEdits(activeWorld.e);
-    rebuildAllChunks();
-    worldActive = true;
-    isDead = false;
-    initializeInventoryForWorld(activeWorld);
-    health = Number.isFinite(activeWorld.h) ? Math.max(0.5, Math.min(MAX_HEALTH, activeWorld.h)) : MAX_HEALTH;
-    previousHealth = health;
-    setGameMode(activeWorld.m, true);
-    deathScreen.hidden = true;
-    game.classList.remove('world-inactive');
-    frontEnd.hidden = true;
-    worldControls.hidden = false;
-    saveIndicator.textContent = '已保存';
-    respawnPlayer(false);
-    renderInventory();
+async function finishLoadingWorld(world) {
+    try {
+        setGameLoading('正在生成世界', '生成地形高度与生物群系……', 4);
+        activeWorld = {
+            ...world,
+            m: GAME_MODES[world.m] ? world.m : 'creative',
+            e: typeof world.e === 'string' ? world.e : ''
+        };
+        configureTerrainSeed(activeWorld.s);
+        clearDroppedItems();
+        clearNpcs();
+        commandLog.replaceChildren();
+        commandConsole.hidden = true;
+        createInitialWorld();
+        setGameLoading('正在生成世界', '应用已保存的方块改动……', 16);
+        await waitForNextFrame();
+        applySavedEdits(activeWorld.e);
+        await loadInitialChunksAsync();
+        loadSavedNpcs(activeWorld.npcs);
+        worldActive = true;
+        isDead = false;
+        initializeInventoryForWorld(activeWorld);
+        health = Number.isFinite(activeWorld.h) ? Math.max(0.5, Math.min(MAX_HEALTH, activeWorld.h)) : MAX_HEALTH;
+        previousHealth = health;
+        hunger = Number.isFinite(activeWorld.f) ? Math.round(Math.max(0, Math.min(MAX_HUNGER, activeWorld.f)) * 2) / 2 : DEFAULT_HUNGER;
+        nextHealthRegenAt = health < MAX_HEALTH ? performance.now() + HEALTH_REGEN_DELAY_MS : Infinity;
+        healthRegenBurstPending = health < MAX_HEALTH;
+        setGameMode(activeWorld.m, true);
+        deathScreen.hidden = true;
+        game.classList.remove('world-inactive');
+        if (frontEnd) frontEnd.hidden = true;
+        worldControls.hidden = false;
+        saveIndicator.textContent = '已保存';
+        respawnPlayer(false);
+        renderInventory();
+        worldLoading = false;
+        if (gameLoading) gameLoading.hidden = true;
+    } catch (error) {
+        console.error('Blockverse 世界加载失败。', error);
+        worldLoading = false;
+        worldActive = false;
+        activeWorld = null;
+        setGameLoading('世界加载失败', error?.message || '无法生成这个世界。', 100, true);
+    }
 }
 
 function loadWorld(world) {
-    if (!world || worldActive) return;
+    if (!world || worldActive || worldLoading) return;
+    worldLoading = true;
+    setGameLoading('正在生成世界', '准备世界数据……', 0);
     setStorageStatus(`正在生成“${world.n || '未命名世界'}”…`);
-    requestAnimationFrame(() => requestAnimationFrame(() => finishLoadingWorld(world)));
+    requestAnimationFrame(() => finishLoadingWorld(world));
 }
 
 function saveAndExitWorld() {
@@ -927,6 +1295,7 @@ function saveAndExitWorld() {
     stopMining();
     closeInventory();
     closeChat();
+    closeSettings();
     commandConsole.hidden = true;
     if (document.pointerLockElement === canvas) document.exitPointerLock();
     faceHighlight.visible = false;
@@ -935,12 +1304,15 @@ function saveAndExitWorld() {
     game.classList.add('world-inactive');
     clearRenderedWorld();
     worldBlocks.clear();
+    terrainColumnCache.clear();
+    terrainChunkBlocks.clear();
+    loadedTerrainChunks.clear();
     worldEdits.clear();
     editOriginalBlocks.clear();
     clearDroppedItems();
+    clearNpcs();
     activeWorld = null;
-    setStorageStatus('世界已保存。');
-    showWorldsMenu();
+    location.href = 'worlds.html';
 }
 
 function createWorldFromForm() {
@@ -949,7 +1321,7 @@ function createWorldFromForm() {
     const seed = worldSeedInput.value.trim() || randomSeedText();
     const name = worldNameInput.value.trim() || `世界 ${worlds.length + 1}`;
     const mode = GAME_MODES[worldModeInput.value] ? worldModeInput.value : 'survival';
-    const world = { i: makeWorldId(), n: name, s: seed, m: mode, u: Date.now(), e: '', h: MAX_HEALTH };
+    const world = { i: makeWorldId(), n: name, s: seed, m: mode, u: Date.now(), e: '', npcs: [], h: MAX_HEALTH, f: DEFAULT_HUNGER };
     worlds.push(world);
     if (!writeWorldCollection(worlds)) {
         setStorageStatus('创建失败：浏览器无法写入本地存储，可能是空间不足或权限受限。', true);
@@ -957,7 +1329,7 @@ function createWorldFromForm() {
     }
     worldNameInput.value = '';
     worldSeedInput.value = '';
-    loadWorld(world);
+    location.href = `game.html?world=${encodeURIComponent(world.i)}`;
 }
 
 function playerCollides(pos) {
@@ -986,13 +1358,13 @@ function hasSupportBelow(pos) {
 }
 
 function moveAxis(axis, amount, preventLedgeFall = false, canStepUp = false) {
-    if (!amount) return;
+    if (!amount) return null;
     const next = player.pos.clone();
     next[axis] += amount;
-    if (preventLedgeFall && !hasSupportBelow(next)) return;
+    if (preventLedgeFall && !hasSupportBelow(next)) return null;
     if (!playerCollides(next)) {
         player.pos.copy(next);
-        return;
+        return null;
     }
     if (axis !== 'y' && canStepUp) {
         const stepped = next.clone();
@@ -1002,20 +1374,23 @@ function moveAxis(axis, amount, preventLedgeFall = false, canStepUp = false) {
             player.pos.copy(stepped);
             player.velocity.y = 0;
             player.onGround = true;
-            return;
+            return null;
         }
     }
     if (axis === 'y') {
         player.velocity.y = 0;
-        if (amount < 0) player.onGround = true;
+        if (amount < 0) {
+            player.onGround = true;
+            return Math.floor(next.y) + 1;
+        }
     }
+    return null;
 }
 
 function currentBiome() {
     const x = Math.floor(player.pos.x);
     const z = Math.floor(player.pos.z);
-    if (!inWorldXZ(x, z)) return 'plains';
-    return surfaceBiomes[columnIndex(x, z)] || 'plains';
+    return terrainColumn(x, z).biome || 'plains';
 }
 
 function updateCoords() {
@@ -1050,6 +1425,29 @@ function renderHealth() {
     healthBar.setAttribute('aria-label', `生命值 ${health} / ${MAX_HEALTH}`);
 }
 
+function renderHunger() {
+    hungerBar.replaceChildren();
+    for (let index = 0; index < 10; index++) {
+        const icon = document.createElement('span');
+        const fill = Math.max(0, Math.min(1, hunger - index));
+        const overfilled = hunger >= 10 + index;
+        icon.className = `hunger-bread${overfilled ? ' overfilled' : ''}`;
+        icon.style.setProperty('--hunger-fill', `${fill * 100}%`);
+        icon.setAttribute('aria-hidden', 'true');
+        hungerBar.append(icon);
+    }
+    hungerBar.setAttribute('aria-label', `饱食度 ${hunger} / ${MAX_HUNGER}`);
+}
+
+function setHunger(value) {
+    const nextHunger = Math.round(Math.max(0, Math.min(MAX_HUNGER, Number(value))) * 2) / 2;
+    if (!Number.isFinite(nextHunger)) return false;
+    hunger = nextHunger;
+    renderHunger();
+    if (worldActive) scheduleWorldSave();
+    return true;
+}
+
 function setHealth(value, deathReason = '生命值归零') {
     const nextHealth = Math.max(0, Math.min(MAX_HEALTH, Number(value)));
     if (!Number.isFinite(nextHealth)) return false;
@@ -1057,7 +1455,10 @@ function setHealth(value, deathReason = '生命值归零') {
     previousHealth = oldHealth;
     health = nextHealth;
     if (health < oldHealth) {
-        damageFlashUntil = performance.now() + 200;
+        const now = performance.now();
+        damageFlashUntil = now + 200;
+        nextHealthRegenAt = now + HEALTH_REGEN_DELAY_MS;
+        healthRegenBurstPending = true;
         window.setTimeout(() => {
             if (worldActive) {
                 previousHealth = health;
@@ -1069,9 +1470,28 @@ function setHealth(value, deathReason = '生命值归零') {
         damageFlashUntil = 0;
     }
     renderHealth();
+    if (health >= MAX_HEALTH) {
+        nextHealthRegenAt = Infinity;
+        healthRegenBurstPending = false;
+    }
     if (worldActive) scheduleWorldSave();
     if (health <= 0 && !isDead) killPlayer(deathReason);
     return true;
+}
+
+function updateHealthRegeneration(now) {
+    if (currentGameMode !== 'survival' || isDead || health >= MAX_HEALTH || now < nextHealthRegenAt) return;
+    if (hunger <= 0) {
+        nextHealthRegenAt = now + HEALTH_REGEN_INTERVAL_MS;
+        return;
+    }
+    const requestedHearts = healthRegenBurstPending ? HEALTH_REGEN_INITIAL_HEARTS : 1;
+    const restoredHearts = Math.min(requestedHearts, MAX_HEALTH - health, hunger);
+    if (restoredHearts <= 0) return;
+    healthRegenBurstPending = false;
+    setHunger(hunger - restoredHearts);
+    setHealth(health + restoredHearts);
+    nextHealthRegenAt = health >= MAX_HEALTH ? Infinity : now + HEALTH_REGEN_INTERVAL_MS;
 }
 
 function updateVoidDamage() {
@@ -1085,6 +1505,53 @@ function updateVoidDamage() {
     const crossedLevels = damageLevel - lastVoidDamageLevel;
     lastVoidDamageLevel = damageLevel;
     setHealth(health - crossedLevels * VOID_DAMAGE_AMOUNT, '坠入虚空');
+}
+
+function fallDamageForDistance(distance) {
+    const safeDistance = Math.max(0, distance);
+    if (safeDistance < FALL_DAMAGE_START_BLOCKS) return 0;
+    const rawDamage = 1 + (safeDistance - FALL_DAMAGE_START_BLOCKS) * FALL_DAMAGE_PER_BLOCK;
+    return Math.round(rawDamage * 2) / 2;
+}
+
+function applyFallDamage(distance) {
+    if (currentGameMode !== 'survival' || player.flying || isDead) return;
+    const damage = fallDamageForDistance(distance);
+    if (damage <= 0) return;
+    const recentCombat = lastPlayerCombatHit && performance.now() - lastPlayerCombatHit.at <= COMBAT_FALL_WINDOW_MS;
+    const reason = health - damage <= 0 && recentCombat
+        ? randomCombatFallDeathReason(lastPlayerCombatHit.attackerName)
+        : randomFallDeathReason();
+    setHealth(health - damage, reason);
+}
+
+function randomCombatFallDeathReason(attackerName) {
+    const reasons = [
+        `${PLAYER_NAME} 在与 ${attackerName} 交战时不慎摔死。`,
+        `${PLAYER_NAME} 看到了 ${attackerName} 的战斗力惊人，被吓得掉下了角斗场。`
+    ];
+    return reasons[Math.floor(Math.random() * reasons.length)];
+}
+
+function randomCombatDeathReason(attackerName, wasSprinting) {
+    const reasons = wasSprinting ? [
+        `${PLAYER_NAME} 在逃亡时被 ${attackerName} 击败。`,
+        `${PLAYER_NAME} 准备给 ${attackerName} 冲刺的致命一击，结果被 ${attackerName} 反杀。`
+    ] : [
+        `${PLAYER_NAME} 发现 ${attackerName} 的战斗力惊人，被吓倒了。`,
+        `${PLAYER_NAME} 被 ${attackerName} 轻松解决。`,
+        `${PLAYER_NAME} 终究抵挡不住 ${attackerName} 的攻击。`
+    ];
+    return reasons[Math.floor(Math.random() * reasons.length)];
+}
+
+function randomFallDeathReason() {
+    const reasons = [
+        `${PLAYER_NAME} 以为自己可以平安无事的落地。`,
+        `${PLAYER_NAME} 在体验蹦极时不幸身亡。`,
+        `${PLAYER_NAME} 想要测试自己有没有隐形的翅膀。`
+    ];
+    return reasons[Math.floor(Math.random() * reasons.length)];
 }
 
 function killPlayer(reasonZh) {
@@ -1101,6 +1568,7 @@ function killPlayer(reasonZh) {
     stopMining();
     closeInventory();
     closeChat();
+    closeSettings();
     commandConsole.hidden = true;
     faceHighlight.visible = false;
     crackPlane.visible = false;
@@ -1124,16 +1592,33 @@ function respawnPlayer(resetHealth = true) {
     player.sprintArmed = false;
     player.sneaking = false;
     player.flying = false;
+    player.knockback.set(0, 0, 0);
+    lastPlayerCombatHit = null;
+    fallPeakY = spawnY;
     cameraStepOffset = 0;
     jumpQueuedUntil = 0;
     keys.clear();
     isDead = false;
     lastVoidDamageLevel = 0;
+    respawnInvulnerableUntil = resetHealth ? performance.now() + RESPAWN_INVULNERABILITY_MS : 0;
+    nextPlayerAttackAt = 0;
+    nextPlayerDamageAt = respawnInvulnerableUntil;
+    if (resetHealth) {
+        for (let index = 0; index < npcs.length; index++) {
+            npcs[index].nextAttackAt = respawnInvulnerableUntil + NPC_ATTACK_COOLDOWN_MS + index * 90;
+        }
+    }
     if (resetHealth) {
         health = MAX_HEALTH;
         previousHealth = health;
+        hunger = DEFAULT_HUNGER;
         damageFlashUntil = 0;
-        if (currentGameMode === 'survival') renderHealth();
+        nextHealthRegenAt = Infinity;
+        healthRegenBurstPending = false;
+        if (currentGameMode === 'survival') {
+            renderHealth();
+            renderHunger();
+        }
         scheduleWorldSave();
     }
     deathScreen.hidden = true;
@@ -1147,10 +1632,12 @@ function updateDeathState(now) {
 }
 
 function updatePlayer(delta) {
+    if (player.onGround || player.flying) fallPeakY = player.pos.y;
+    else fallPeakY = Math.max(fallPeakY, player.pos.y);
     const forward = new THREE.Vector3(-Math.sin(player.yaw), 0, -Math.cos(player.yaw));
     const right = new THREE.Vector3(Math.cos(player.yaw), 0, -Math.sin(player.yaw));
     const wish = new THREE.Vector3();
-    if (!inventoryOpen && !commandOpen) {
+    if (!inventoryOpen && !commandOpen && !settingsOpen) {
         if (keys.has('KeyW') || keys.has('ArrowUp')) wish.add(forward);
         if (keys.has('KeyS') || keys.has('ArrowDown')) wish.sub(forward);
         if (keys.has('KeyD') || keys.has('ArrowRight')) wish.add(right);
@@ -1166,18 +1653,27 @@ function updatePlayer(delta) {
     } else if (player.sprinting) {
         player.sprinting = false;
     }
-    const speedMultiplier = player.flying ? 1 : player.sneaking ? SNEAK_SPEED_MULTIPLIER : player.sprinting ? SPRINT_SPEED_MULTIPLIER : 1;
-    player.velocity.x = wish.x * WALK_SPEED * speedMultiplier;
-    player.velocity.z = wish.z * WALK_SPEED * speedMultiplier;
+    const speedMultiplier = player.flying
+        ? (player.sprinting ? SPRINT_SPEED_MULTIPLIER : 1)
+        : player.sneaking
+            ? SNEAK_SPEED_MULTIPLIER
+            : player.sprinting
+                ? SPRINT_SPEED_MULTIPLIER
+                : 1;
+    player.velocity.x = wish.x * WALK_SPEED * speedMultiplier + player.knockback.x;
+    player.velocity.z = wish.z * WALK_SPEED * speedMultiplier + player.knockback.z;
+    const knockbackDecay = Math.max(0, 1 - delta * 7);
+    player.knockback.multiplyScalar(knockbackDecay);
+    if (player.knockback.lengthSq() < 0.0025) player.knockback.set(0, 0, 0);
     const now = performance.now();
     if (player.flying) {
         const flyingUp = keys.has('Space') ? 1 : 0;
-        const flyingDown = keys.has('ShiftLeft') || keys.has('ShiftRight') ? 1 : 0;
+        const flyingDown = keys.has(gameSettings.sneakKey) ? 1 : 0;
         player.velocity.y = (flyingUp - flyingDown) * FLY_SPEED;
         player.sneaking = false;
         jumpQueuedUntil = 0;
     } else {
-        if (keys.has('Space') && !inventoryOpen && !commandOpen) jumpQueuedUntil = now + JUMP_BUFFER_MS;
+        if (keys.has('Space') && !inventoryOpen && !commandOpen && !settingsOpen) jumpQueuedUntil = now + JUMP_BUFFER_MS;
         if (player.onGround && jumpQueuedUntil >= now) {
             player.velocity.y = JUMP_SPEED;
             player.onGround = false;
@@ -1192,7 +1688,14 @@ function updatePlayer(delta) {
     const preventLedgeFall = !player.flying && player.sneaking && wasOnGround;
     moveAxis('x', player.velocity.x * delta, preventLedgeFall, wasOnGround);
     moveAxis('z', player.velocity.z * delta, preventLedgeFall, wasOnGround);
-    moveAxis('y', player.velocity.y * delta);
+    const verticalAmount = player.velocity.y * delta;
+    const landingY = moveAxis('y', verticalAmount);
+    if (!wasOnGround && landingY !== null && verticalAmount < 0) {
+        applyFallDamage(fallPeakY - landingY);
+        fallPeakY = player.pos.y;
+    } else if (!player.onGround && !player.flying) {
+        fallPeakY = Math.max(fallPeakY, player.pos.y);
+    }
     cameraStepOffset += (0 - cameraStepOffset) * Math.min(1, delta * 12);
     if (Math.abs(cameraStepOffset) < 0.001) cameraStepOffset = 0;
     const eyeHeight = player.sneaking ? SNEAK_EYE_HEIGHT : EYE_HEIGHT;
@@ -1260,7 +1763,34 @@ function getAimHit() {
     return null;
 }
 
+function getNpcByObject(object) {
+    let current = object;
+    while (current && current !== npcGroup) {
+        if (current.userData?.npcId) return npcs.find((npc) => npc.id === current.userData.npcId) || null;
+        current = current.parent;
+    }
+    return null;
+}
+
+function getAimNpc() {
+    raycaster.setFromCamera(aimPoint, camera);
+    raycaster.far = MAX_REACH;
+    const intersections = raycaster.intersectObjects(npcGroup.children, true);
+    const blockHit = getAimHit();
+    for (const intersection of intersections) {
+        const npc = getNpcByObject(intersection.object);
+        if (!npc || npc.dying || !npc.group.visible || intersection.distance > MAX_REACH) continue;
+        if (blockHit && blockHit.distance + 0.02 < intersection.distance) return null;
+        return npc;
+    }
+    return null;
+}
+
 function updateFaceHighlight() {
+    if (getAimNpc()) {
+        faceHighlight.visible = false;
+        return;
+    }
     const hit = getAimHit();
     if (!hit) {
         faceHighlight.visible = false;
@@ -1273,6 +1803,247 @@ function updateFaceHighlight() {
     faceHighlight.visible = true;
 }
 
+function npcCollidesAt(pos) {
+    return playerCollides(pos);
+}
+
+function moveNpcAxis(npc, axis, amount, canStepUp = false) {
+    if (!amount) return null;
+    const next = npc.pos.clone();
+    next[axis] += amount;
+    if (!npcCollidesAt(next)) {
+        npc.pos.copy(next);
+        return null;
+    }
+    if (axis !== 'y' && canStepUp) {
+        const stepped = next.clone();
+        stepped.y += STEP_HEIGHT;
+        if (!npcCollidesAt(stepped)) {
+            npc.pos.copy(stepped);
+            npc.velocity.y = 0;
+            npc.onGround = true;
+            return null;
+        }
+    }
+    if (axis === 'y') {
+        npc.velocity.y = 0;
+        if (amount < 0) {
+            npc.onGround = true;
+            return Math.floor(next.y) + 1;
+        }
+    }
+    return null;
+}
+
+function beginNpcDeath(npc, direction) {
+    if (npc.dying) return;
+    npc.dying = true;
+    npc.deathStartedAt = performance.now();
+    npc.deathDirection.copy(direction).setY(0);
+    if (npc.deathDirection.lengthSq() < 0.001) npc.deathDirection.set(0, 0, 1);
+    npc.deathDirection.normalize();
+    npc.group.rotation.y = Math.atan2(-npc.deathDirection.x, -npc.deathDirection.z);
+    scheduleWorldSave();
+}
+
+function damageNpc(npc, amount, knockback, direction) {
+    if (!npc || npc.dying) return;
+    npc.health = Math.max(0, npc.health - amount);
+    npc.hitFlashUntil = performance.now() + 150;
+    const horizontal = direction.clone().setY(0);
+    if (horizontal.lengthSq() < 0.001) horizontal.set(0, 0, 1);
+    horizontal.normalize();
+    npc.velocity.x = horizontal.x * knockback * 5;
+    npc.velocity.z = horizontal.z * knockback * 5;
+    npc.velocity.y = Math.max(npc.velocity.y, 2.2 + knockback);
+    npc.knockbackUntil = performance.now() + 260;
+    if (npc.health <= 0) beginNpcDeath(npc, horizontal);
+}
+
+function playerAttackStats() {
+    const itemId = activeItemId();
+    const stats = {
+        wooden_axe: [5, 1],
+        wooden_pickaxe: [2, 0.5],
+        stone_axe: [6, 1.25],
+        stone_pickaxe: [3, 0.75]
+    }[itemId] || [1, 0.5];
+    let damage = itemId === 'npc_spawner' ? NPC_MAX_HEALTH * 10 : stats[0];
+    if (player.sprinting) damage *= 1.25;
+    if (!player.onGround && !player.flying) damage *= 1.25;
+    return { damage, knockback: stats[1] };
+}
+
+function attackNpc(npc, now) {
+    if (!npc || now < respawnInvulnerableUntil || now < nextPlayerAttackAt) return false;
+    nextPlayerAttackAt = now + PLAYER_ATTACK_COOLDOWN_MS;
+    toolSwingStartedAt = now;
+    const stats = playerAttackStats();
+    const direction = npc.pos.clone().sub(player.pos);
+    damageNpc(npc, stats.damage, stats.knockback, direction);
+    scheduleWorldSave();
+    return true;
+}
+
+function damagePlayerFromNpc(npc, now) {
+    if (currentGameMode !== 'survival' || isDead) return;
+    if (now < respawnInvulnerableUntil) {
+        npc.nextAttackAt = Math.max(npc.nextAttackAt, respawnInvulnerableUntil + NPC_ATTACK_COOLDOWN_MS + (npc.id % 7) * 90);
+        return;
+    }
+    if (now < npc.nextAttackAt || now < nextPlayerDamageAt) return;
+    npc.nextAttackAt = now + NPC_ATTACK_COOLDOWN_MS;
+    nextPlayerDamageAt = now + PLAYER_DAMAGE_COOLDOWN_MS;
+    const wasSprinting = player.sprinting;
+    lastPlayerCombatHit = { attackerName: 'NPC', at: now, wasSprinting };
+    const direction = player.pos.clone().sub(npc.pos).setY(0);
+    if (direction.lengthSq() < 0.001) direction.set(0, 0, 1);
+    direction.normalize();
+    player.knockback.addScaledVector(direction, 2.5);
+    player.velocity.y = Math.max(player.velocity.y, 2.4);
+    setHealth(health - NPC_ATTACK_DAMAGE, randomCombatDeathReason('NPC', wasSprinting));
+}
+
+function removeNpc(npc) {
+    const index = npcs.indexOf(npc);
+    if (index >= 0) npcs.splice(index, 1);
+    npcGroup.remove(npc.group);
+    npc.group.traverse((child) => {
+        if (child.isMesh) child.geometry?.dispose();
+    });
+    npc.group.userData.bodyMaterial?.dispose();
+    npc.group.userData.eyeMaterial?.dispose();
+    scheduleWorldSave();
+}
+
+function updateNpcWalkAnimation(npc, delta, now) {
+    const limbs = npc.group.userData.limbs;
+    if (!limbs) return;
+    const speed = Math.hypot(npc.velocity.x, npc.velocity.z);
+    const walking = !npc.dying && now >= npc.knockbackUntil && speed > 0.12;
+    const swing = walking ? Math.sin(now * 0.012 * Math.max(0.75, speed / WALK_SPEED)) * 0.72 : 0;
+    const blend = Math.min(1, delta * 14);
+    limbs.leftArm.rotation.x += (swing - limbs.leftArm.rotation.x) * blend;
+    limbs.rightArm.rotation.x += (-swing - limbs.rightArm.rotation.x) * blend;
+    limbs.leftLeg.rotation.x += (-swing - limbs.leftLeg.rotation.x) * blend;
+    limbs.rightLeg.rotation.x += (swing - limbs.rightLeg.rotation.x) * blend;
+}
+
+function normalizeAngle(angle) {
+    return Math.atan2(Math.sin(angle), Math.cos(angle));
+}
+
+function approachAngle(current, target, maximumStep) {
+    const difference = normalizeAngle(target - current);
+    return current + Math.max(-maximumStep, Math.min(maximumStep, difference));
+}
+
+function updateNpcFacing(npc, toPlayer, delta, canLook, canHunt) {
+    const horizontalSpeed = Math.hypot(npc.velocity.x, npc.velocity.z);
+    if (horizontalSpeed > 0.12 && performance.now() >= npc.knockbackUntil) {
+        const movementYaw = Math.atan2(-npc.velocity.x, -npc.velocity.z);
+        npc.group.rotation.y = approachAngle(npc.group.rotation.y, movementYaw, delta * 5.5);
+    } else if (canHunt) {
+        const playerYaw = Math.atan2(-toPlayer.x, -toPlayer.z);
+        npc.group.rotation.y = approachAngle(npc.group.rotation.y, playerYaw, delta * 2.4);
+    }
+    const head = npc.group.userData.headPivot;
+    if (!head) return;
+    let targetYaw = 0;
+    let targetPitch = 0;
+    if (canLook) {
+        const lookYaw = Math.atan2(-toPlayer.x, -toPlayer.z);
+        targetYaw = Math.max(-Math.PI * 0.42, Math.min(Math.PI * 0.42, normalizeAngle(lookYaw - npc.group.rotation.y)));
+        const horizontalDistance = Math.max(0.001, Math.hypot(toPlayer.x, toPlayer.z));
+        const eyeHeightDifference = player.pos.y + EYE_HEIGHT - (npc.pos.y + 1.51);
+        targetPitch = Math.max(-Math.PI / 7, Math.min(Math.PI / 7, Math.atan2(eyeHeightDifference, horizontalDistance)));
+    }
+    head.rotation.y = approachAngle(head.rotation.y, targetYaw, delta * 4.8);
+    head.rotation.x += (targetPitch - head.rotation.x) * Math.min(1, delta * 8);
+}
+
+function updateNpcs(delta, now) {
+    for (let index = npcs.length - 1; index >= 0; index--) {
+        const npc = npcs[index];
+        const terrainLoaded = loadedTerrainChunks.has(`${chunkCoordinate(npc.pos.x)},${chunkCoordinate(npc.pos.z)}`);
+        npc.group.visible = terrainLoaded;
+        if (!terrainLoaded) continue;
+        const bodyMaterial = npc.group.userData.bodyMaterial;
+        bodyMaterial.color.setHex(now < npc.hitFlashUntil ? 0xff3333 : 0x174f30);
+        if (npc.dying) {
+            const progress = Math.min(1, (now - npc.deathStartedAt) / NPC_DEATH_ANIMATION_MS);
+            npc.group.rotation.x = progress * Math.PI / 2;
+            npc.group.position.addScaledVector(npc.deathDirection, delta * 1.1);
+            if (progress >= 1) removeNpc(npc);
+            continue;
+        }
+        if (npc.onGround) npc.fallPeakY = npc.pos.y;
+        else npc.fallPeakY = Math.max(npc.fallPeakY, npc.pos.y);
+        const toPlayer = player.pos.clone().sub(npc.pos);
+        const horizontalDistance = Math.hypot(toPlayer.x, toPlayer.z);
+        const canHunt = currentGameMode === 'survival' && !isDead && horizontalDistance <= NPC_DETECTION_RANGE;
+        const canLook = !isDead && horizontalDistance <= NPC_DETECTION_RANGE;
+        if (now >= npc.knockbackUntil) {
+            if (canHunt && horizontalDistance > NPC_ATTACK_REACH * 0.78) {
+                npc.velocity.x = toPlayer.x / Math.max(0.001, horizontalDistance) * WALK_SPEED;
+                npc.velocity.z = toPlayer.z / Math.max(0.001, horizontalDistance) * WALK_SPEED;
+            } else {
+                npc.velocity.x = 0;
+                npc.velocity.z = 0;
+            }
+        } else {
+            const damping = Math.max(0, 1 - delta * 5);
+            npc.velocity.x *= damping;
+            npc.velocity.z *= damping;
+        }
+        npc.velocity.y = Math.max(npc.velocity.y - GRAVITY * delta, -30);
+        const wasOnGround = npc.onGround;
+        npc.onGround = false;
+        moveNpcAxis(npc, 'x', npc.velocity.x * delta, wasOnGround);
+        moveNpcAxis(npc, 'z', npc.velocity.z * delta, wasOnGround);
+        const verticalAmount = npc.velocity.y * delta;
+        const landingY = moveNpcAxis(npc, 'y', verticalAmount);
+        if (!wasOnGround && landingY !== null && verticalAmount < 0) {
+            const damage = fallDamageForDistance(npc.fallPeakY - landingY);
+            if (damage > 0) {
+                npc.health = Math.max(0, npc.health - damage);
+                npc.hitFlashUntil = now + 150;
+                if (npc.health <= 0) beginNpcDeath(npc, npc.velocity.lengthSq() ? npc.velocity : toPlayer.clone().multiplyScalar(-1));
+            }
+            npc.fallPeakY = npc.pos.y;
+        }
+        updateNpcFacing(npc, toPlayer, delta, canLook, canHunt);
+        const playerYaw = Math.atan2(-toPlayer.x, -toPlayer.z);
+        const facingPlayer = Math.abs(normalizeAngle(playerYaw - npc.group.rotation.y)) <= Math.PI / 3;
+        const playerInAttackRange = canHunt && facingPlayer && horizontalDistance <= NPC_ATTACK_REACH && Math.abs(toPlayer.y) <= 1.8;
+        if (playerInAttackRange && !npc.inAttackRange) {
+            npc.inAttackRange = true;
+            npc.nextAttackAt = Math.max(npc.nextAttackAt, now + NPC_ATTACK_WINDUP_MS);
+        } else if (!playerInAttackRange) {
+            npc.inAttackRange = false;
+        }
+        if (npc.pos.y <= VOID_DAMAGE_START_Y - VOID_DAMAGE_STEP) {
+            beginNpcDeath(npc, toPlayer.clone().multiplyScalar(-1));
+        } else if (playerInAttackRange) {
+            damagePlayerFromNpc(npc, now);
+        }
+        npc.group.position.copy(npc.pos);
+        updateNpcWalkAnimation(npc, delta, now);
+    }
+}
+
+function updateAttackCooldown(now) {
+    const remaining = nextPlayerAttackAt - now;
+    if (remaining <= 0 || !worldActive || isDead) {
+        attackCooldown.hidden = true;
+        attackCooldownCircle.style.strokeDashoffset = '0';
+        return;
+    }
+    const progress = 1 - remaining / PLAYER_ATTACK_COOLDOWN_MS;
+    attackCooldown.hidden = false;
+    attackCooldownCircle.style.strokeDashoffset = String(1 - Math.max(0, Math.min(1, progress)));
+}
+
 function wouldBlockPlayer(x, y, z) {
     return x + 1 > player.pos.x - PLAYER_RADIUS && x < player.pos.x + PLAYER_RADIUS &&
         z + 1 > player.pos.z - PLAYER_RADIUS && z < player.pos.z + PLAYER_RADIUS &&
@@ -1280,17 +2051,18 @@ function wouldBlockPlayer(x, y, z) {
 }
 
 function defaultSurvivalInventory() {
-    const tools = ['wooden_axe', 'wooden_pickaxe', 'stone_axe', 'stone_pickaxe'];
     return {
+        v: INVENTORY_VERSION,
         a: Array(HOTBAR_SIZE).fill(null),
-        b: [...tools],
-        q: Object.fromEntries(tools.map((itemId) => [itemId, 1]))
+        b: Array(BACKPACK_SIZE).fill(null),
+        q: {}
     };
 }
 
 function defaultCreativeInventory() {
     const bar = ['grass', 'dirt', 'stone', 'bedrock', 'pine_wood', 'pine_planks', 'pine_leaves', null, null, null];
     return {
+        v: INVENTORY_VERSION,
         a: bar,
         b: Object.keys(ITEM_DEFINITIONS),
         q: {}
@@ -1299,26 +2071,29 @@ function defaultCreativeInventory() {
 
 function normalizeInventoryState(state, fallback) {
     if (!state || !Array.isArray(state.a) || !Array.isArray(state.b)) return fallback();
+    if (state.v !== INVENTORY_VERSION) return fallback();
     const validItem = (itemId) => itemId === null || Boolean(ITEM_DEFINITIONS[itemId]);
     const bar = state.a.slice(0, HOTBAR_SIZE).filter(validItem);
     while (bar.length < HOTBAR_SIZE) bar.push(null);
-    const backpack = state.b.filter((itemId) => validItem(itemId) && itemId !== null);
+    const backpack = state.b.slice(0, BACKPACK_SIZE).map((itemId) => validItem(itemId) ? itemId : null);
+    while (backpack.length < BACKPACK_SIZE) backpack.push(null);
     const counts = {};
     if (state.q && typeof state.q === 'object') {
         for (const [itemId, count] of Object.entries(state.q)) {
             if (ITEM_DEFINITIONS[itemId] && Number.isFinite(count) && count > 0) counts[itemId] = Math.floor(count);
         }
     }
-    return { a: bar, b: backpack, q: counts };
+    return { v: INVENTORY_VERSION, a: bar, b: backpack, q: counts };
 }
 
 function captureInventoryState() {
-    return { a: [...hotbarItems], b: [...backpackItems], q: Object.fromEntries(itemCounts) };
+    return { v: INVENTORY_VERSION, a: [...hotbarItems], b: [...backpackItems], q: Object.fromEntries(itemCounts) };
 }
 
 function applyInventoryState(state) {
     hotbarItems = [...state.a];
-    backpackItems = [...state.b];
+    backpackItems = state.b.slice(0, BACKPACK_SIZE);
+    while (backpackItems.length < BACKPACK_SIZE) backpackItems.push(null);
     itemCounts.clear();
     for (const [itemId, count] of Object.entries(state.q || {})) itemCounts.set(itemId, count);
     selectedSlot = Math.min(selectedSlot, HOTBAR_SIZE - 1);
@@ -1344,6 +2119,7 @@ function setGameMode(mode, force = false) {
     }
     currentGameMode = mode;
     player.flying = false;
+    fallPeakY = player.pos.y;
     lastSpaceTapAt = -Infinity;
     stopMining();
     applyInventoryState(mode === 'survival'
@@ -1351,7 +2127,11 @@ function setGameMode(mode, force = false) {
         : (creativeInventoryState || defaultCreativeInventory()));
     modeLabel.textContent = GAME_MODES[mode].label;
     healthBar.hidden = mode !== 'survival';
-    if (mode === 'survival') renderHealth();
+    hungerBar.hidden = mode !== 'survival';
+    if (mode === 'survival') {
+        renderHealth();
+        renderHunger();
+    }
     return true;
 }
 
@@ -1359,21 +2139,96 @@ function removeEmptyItem(itemId) {
     if ((itemCounts.get(itemId) || 0) > 0) return;
     itemCounts.delete(itemId);
     hotbarItems = hotbarItems.map((current) => current === itemId ? null : current);
-    backpackItems = backpackItems.filter((current) => current !== itemId);
+    backpackItems = backpackItems.map((current) => current === itemId ? null : current);
 }
 
 function addItemToInventory(itemId, amount = 1) {
     if (!ITEM_DEFINITIONS[itemId] || amount <= 0) return false;
-    const existing = hotbarItems.includes(itemId) || backpackItems.includes(itemId);
-    itemCounts.set(itemId, (itemCounts.get(itemId) || 0) + amount);
-    if (!existing) {
+    const hotbarIndex = hotbarItems.indexOf(itemId);
+    const backpackIndex = backpackItems.indexOf(itemId);
+    if (hotbarIndex < 0) {
         const emptyIndex = hotbarItems.indexOf(null);
-        if (emptyIndex >= 0) hotbarItems[emptyIndex] = itemId;
-        else backpackItems.push(itemId);
+        if (emptyIndex >= 0) {
+            hotbarItems[emptyIndex] = itemId;
+            if (backpackIndex >= 0) backpackItems[backpackIndex] = null;
+        } else if (backpackIndex < 0) {
+            const emptyBackpackIndex = backpackItems.findIndex((current) => !current);
+            if (emptyBackpackIndex < 0) return false;
+            backpackItems[emptyBackpackIndex] = itemId;
+        }
     }
+    itemCounts.set(itemId, (itemCounts.get(itemId) || 0) + amount);
     renderInventory();
     scheduleWorldSave();
     return true;
+}
+
+function reservedCraftingCount(itemId) {
+    if (!itemId) return 0;
+    return craftingSlots.reduce((total, slot) => total + (slot?.itemId === itemId ? slot.count : 0), 0);
+}
+
+function availableItemCount(itemId) {
+    return Math.max(0, (itemCounts.get(itemId) || 0) - reservedCraftingCount(itemId));
+}
+
+function clearCraftingSlots() {
+    for (let index = 0; index < craftingSlots.length; index++) craftingSlots[index] = null;
+    selectedCraftingRecipeId = '';
+}
+
+function addToCrafting(itemId) {
+    if (currentGameMode !== 'survival' || availableItemCount(itemId) <= 0) return;
+    let index = craftingSlots.findIndex((slot) => slot?.itemId === itemId);
+    if (index < 0) index = craftingSlots.findIndex((slot) => !slot);
+    if (index < 0) return;
+    if (craftingSlots[index]) craftingSlots[index].count++;
+    else craftingSlots[index] = { itemId, count: 1 };
+    renderInventory();
+}
+
+function removeFromCrafting(index, removeAll = false) {
+    const slot = craftingSlots[index];
+    if (!slot) return;
+    if (removeAll || slot.count <= 1) craftingSlots[index] = null;
+    else slot.count--;
+    renderInventory();
+}
+
+function craftingIngredients() {
+    const ingredients = {};
+    for (const slot of craftingSlots) {
+        if (slot) ingredients[slot.itemId] = (ingredients[slot.itemId] || 0) + slot.count;
+    }
+    return ingredients;
+}
+
+function matchingCraftingRecipes() {
+    const ingredients = craftingIngredients();
+    const keys = Object.keys(ingredients).sort();
+    return CRAFTING_RECIPES.filter((recipe) => {
+        const recipeKeys = Object.keys(recipe.ingredients).sort();
+        return keys.length === recipeKeys.length && keys.every((key, index) =>
+            key === recipeKeys[index] && ingredients[key] === recipe.ingredients[key]);
+    });
+}
+
+function craftSelectedRecipe() {
+    if (currentGameMode !== 'survival') return;
+    const matches = matchingCraftingRecipes();
+    if (!matches.length) return;
+    let recipe = matches.find((candidate) => candidate.id === selectedCraftingRecipeId);
+    if (!recipe) recipe = matches[0];
+    for (const [itemId, count] of Object.entries(recipe.ingredients)) {
+        const current = itemCounts.get(itemId) || 0;
+        if (current < count) return;
+        itemCounts.set(itemId, current - count);
+        removeEmptyItem(itemId);
+    }
+    clearCraftingSlots();
+    if (!addItemToInventory(recipe.output.itemId, recipe.output.count)) return;
+    inventoryStatus.textContent = `已合成 ${recipe.label}。`;
+    renderInventory();
 }
 
 function consumeActiveBlock() {
@@ -1383,6 +2238,20 @@ function consumeActiveBlock() {
     if (count <= 0) return false;
     itemCounts.set(itemId, count - 1);
     removeEmptyItem(itemId);
+    renderInventory();
+    return true;
+}
+
+function consumeActiveFood() {
+    const itemId = activeItemId();
+    const item = ITEM_DEFINITIONS[itemId];
+    if (!item || item.kind !== 'food') return false;
+    if (currentGameMode !== 'survival' || hunger > 9.5) return true;
+    const count = itemCounts.get(itemId) || 0;
+    if (count <= 0) return true;
+    itemCounts.set(itemId, count - 1);
+    removeEmptyItem(itemId);
+    setHunger(hunger + item.hunger);
     renderInventory();
     return true;
 }
@@ -1462,7 +2331,7 @@ function rebuildHeldItem() {
         heldItemRoot.remove(heldItemRoot.children[0]);
     }
     const item = ITEM_DEFINITIONS[itemId];
-    if (!item || item.kind !== 'tool') {
+    if (!item || !['tool', 'spawner'].includes(item.kind)) {
         heldItemRoot.visible = false;
         return;
     }
@@ -1487,7 +2356,7 @@ function rebuildHeldItem() {
 function updateHeldItemAnimation(now) {
     rebuildHeldItem();
     const item = activeItem();
-    const shouldShow = worldActive && !inventoryOpen && !commandOpen && !isDead && item && item.kind === 'tool';
+    const shouldShow = worldActive && !inventoryOpen && !commandOpen && !settingsOpen && !isDead && item && ['tool', 'spawner'].includes(item.kind);
     heldItemRoot.visible = Boolean(shouldShow);
     if (!shouldShow) return;
     const moving = keys.has('KeyW') || keys.has('KeyA') || keys.has('KeyS') || keys.has('KeyD');
@@ -1514,6 +2383,94 @@ function createItemIcon(itemId) {
     return icon;
 }
 
+function positionCarriedItem(clientX, clientY) {
+    carriedItemElement.style.left = `${clientX}px`;
+    carriedItemElement.style.top = `${clientY}px`;
+}
+
+function setCarriedItem(itemId, sourceType, sourceIndex, clientX = 0, clientY = 0) {
+    carriedItem = { itemId, sourceType, sourceIndex };
+    carriedItemElement.replaceChildren(createItemIcon(itemId));
+    carriedItemElement.hidden = false;
+    positionCarriedItem(clientX, clientY);
+    renderInventory();
+}
+
+function clearCarriedItem() {
+    carriedItem = null;
+    carriedItemElement.hidden = true;
+    carriedItemElement.replaceChildren();
+}
+
+function updateCarriedItemPosition(event) {
+    if (carriedItem) positionCarriedItem(event.clientX, event.clientY);
+}
+
+function returnCarriedItem() {
+    if (!carriedItem) return true;
+    if (carriedItem.sourceType === 'creative-catalog') {
+        clearCarriedItem();
+        renderInventory();
+        return true;
+    }
+    const preferredItems = carriedItem.sourceType === 'hotbar' ? hotbarItems : backpackItems;
+    let targetIndex = carriedItem.sourceIndex;
+    if (targetIndex < 0 || targetIndex >= preferredItems.length || preferredItems[targetIndex]) {
+        targetIndex = preferredItems.findIndex((itemId) => !itemId);
+    }
+    if (targetIndex < 0) {
+        const fallbackItems = carriedItem.sourceType === 'hotbar' ? backpackItems : hotbarItems;
+        targetIndex = fallbackItems.findIndex((itemId) => !itemId);
+        if (targetIndex < 0) {
+            inventoryStatus.textContent = '没有空槽位，无法放回手中的物品。';
+            return false;
+        }
+        fallbackItems[targetIndex] = carriedItem.itemId;
+    } else {
+        preferredItems[targetIndex] = carriedItem.itemId;
+    }
+    clearCarriedItem();
+    renderInventory();
+    return true;
+}
+
+function handleInventorySlotClick(area, index, event) {
+    if (event.shiftKey) {
+        if (carriedItem) returnCarriedItem();
+        if (area === 'hotbar') moveHotbarItemToBackpack(index);
+        else moveBackpackItemToHotbar(index);
+        return;
+    }
+
+    const items = area === 'hotbar' ? hotbarItems : backpackItems;
+    const targetItemId = items[index] || null;
+    if (currentGameMode === 'creative' && area === 'backpack') {
+        if (carriedItem && carriedItem.sourceType !== 'creative-catalog') {
+            clearCarriedItem();
+            renderInventory();
+        } else if (targetItemId) {
+            setCarriedItem(targetItemId, 'creative-catalog', index, event.clientX, event.clientY);
+        }
+        return;
+    }
+
+    if (!carriedItem) {
+        if (!targetItemId) return;
+        items[index] = null;
+        setCarriedItem(targetItemId, area, index, event.clientX, event.clientY);
+        return;
+    }
+
+    const placedItemId = carriedItem.itemId;
+    items[index] = placedItemId;
+    if (targetItemId) setCarriedItem(targetItemId, area, index, event.clientX, event.clientY);
+    else {
+        clearCarriedItem();
+        renderInventory();
+    }
+    scheduleWorldSave();
+}
+
 function selectSlot(index) {
     selectedSlot = (index + HOTBAR_SIZE) % HOTBAR_SIZE;
     renderHotbar();
@@ -1523,12 +2480,20 @@ function selectSlot(index) {
 function moveHotbarItemToBackpack(index) {
     const itemId = hotbarItems[index];
     if (!itemId) return;
-    if (currentGameMode === 'survival' && !backpackItems.includes(itemId)) backpackItems.push(itemId);
+    if (currentGameMode === 'survival' && !backpackItems.includes(itemId)) {
+        const emptyIndex = backpackItems.findIndex((current) => !current);
+        if (emptyIndex < 0) {
+            inventoryStatus.textContent = '背包已满。';
+            return;
+        }
+        backpackItems[emptyIndex] = itemId;
+    }
     hotbarItems[index] = null;
     inventoryStatus.textContent = currentGameMode === 'creative'
         ? `${ITEM_DEFINITIONS[itemId].label} 已从物品栏移除，背包中仍可无限取用。`
         : `${ITEM_DEFINITIONS[itemId].label} 已移入背包。`;
     renderInventory();
+    scheduleWorldSave();
 }
 
 function moveBackpackItemToHotbar(backpackIndex) {
@@ -1539,17 +2504,21 @@ function moveBackpackItemToHotbar(backpackIndex) {
     }
     const itemId = currentGameMode === 'creative'
         ? backpackItems[backpackIndex]
-        : backpackItems.splice(backpackIndex, 1)[0];
+        : backpackItems[backpackIndex];
+    if (!itemId) return;
+    if (currentGameMode === 'survival') backpackItems[backpackIndex] = null;
     hotbarItems[emptyIndex] = itemId;
     inventoryStatus.textContent = `${ITEM_DEFINITIONS[itemId].label} 已移入第 ${emptyIndex + 1} 格。`;
     renderInventory();
+    scheduleWorldSave();
 }
 
 function renderHotbar() {
     hotbar.replaceChildren();
     for (let index = 0; index < HOTBAR_SIZE; index++) {
         const itemId = hotbarItems[index];
-        const item = ITEM_DEFINITIONS[itemId];
+        const availableCount = currentGameMode === 'creative' ? Infinity : availableItemCount(itemId);
+        const item = availableCount > 0 ? ITEM_DEFINITIONS[itemId] : null;
         const slot = document.createElement('button');
         slot.type = 'button';
         slot.className = `slot${index === selectedSlot ? ' selected' : ''}${item ? '' : ' empty'}`;
@@ -1564,13 +2533,12 @@ function renderHotbar() {
         if (item && (currentGameMode === 'creative' || (itemCounts.get(itemId) || 0) > 1)) {
             const count = document.createElement('span');
             count.className = 'item-count';
-            count.textContent = currentGameMode === 'creative' ? '∞' : String(itemCounts.get(itemId));
+            count.textContent = currentGameMode === 'creative' ? '∞' : String(availableCount);
             slot.append(count);
         }
         slot.addEventListener('click', (event) => {
             if (!inventoryOpen) return;
-            if (event.shiftKey) moveHotbarItemToBackpack(index);
-            else selectSlot(index);
+            handleInventorySlotClick('hotbar', index, event);
         });
         hotbar.append(slot);
     }
@@ -1578,42 +2546,184 @@ function renderHotbar() {
 
 function renderBackpack() {
     backpackGrid.replaceChildren();
-    if (!backpackItems.length) {
-        const empty = document.createElement('p');
-        empty.className = 'backpack-empty';
-        empty.textContent = '背包是空的。Shift + 点击下方物品栏中的物品可将其移入这里。';
-        backpackGrid.append(empty);
-        return;
-    }
-    backpackItems.forEach((itemId, index) => {
-        const item = ITEM_DEFINITIONS[itemId];
+    for (let index = 0; index < BACKPACK_SIZE; index++) {
+        const itemId = backpackItems[index];
+        const availableCount = currentGameMode === 'creative' ? Infinity : availableItemCount(itemId);
+        const item = availableCount > 0 ? ITEM_DEFINITIONS[itemId] : null;
         const button = document.createElement('button');
         button.type = 'button';
-        button.className = 'backpack-item';
-        button.title = `${item.label}（Shift + 点击移入物品栏）`;
-        button.setAttribute('aria-label', item.label);
+        button.className = `backpack-item${item ? '' : ' empty'}`;
+        button.title = item ? `${item.label}（点击拿起；Shift + 点击移入物品栏）` : '空背包格';
+        button.setAttribute('aria-label', item?.label || '空背包格');
         button.append(createItemIcon(itemId));
-        if (currentGameMode === 'creative' || (itemCounts.get(itemId) || 0) > 1) {
+        if (item && (currentGameMode === 'creative' || availableCount > 1)) {
             const count = document.createElement('span');
             count.className = 'item-count';
-            count.textContent = currentGameMode === 'creative' ? '∞' : String(itemCounts.get(itemId));
+            count.textContent = currentGameMode === 'creative' ? '∞' : String(availableCount);
             button.append(count);
         }
         button.addEventListener('click', (event) => {
-            if (event.shiftKey) moveBackpackItemToHotbar(index);
-            else inventoryStatus.textContent = `按住 Shift 点击 ${item.label}，可快速移入物品栏。`;
+            handleInventorySlotClick('backpack', index, event);
         });
         backpackGrid.append(button);
+    }
+}
+
+function renderCrafting() {
+    craftingGrid.replaceChildren();
+    craftingSlots.forEach((craftingSlot, index) => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = `crafting-slot${craftingSlot ? '' : ' empty'}`;
+        button.title = craftingSlot ? '点击取回 1 个；Shift + 点击全部取回' : '空合成格';
+        button.append(createItemIcon(craftingSlot?.itemId));
+        if (craftingSlot?.count > 1) {
+            const count = document.createElement('span');
+            count.className = 'item-count';
+            count.textContent = String(craftingSlot.count);
+            button.append(count);
+        }
+        button.addEventListener('click', (event) => {
+            if (carriedItem) {
+                const itemId = carriedItem.itemId;
+                if (returnCarriedItem()) addToCrafting(itemId);
+            } else {
+                removeFromCrafting(index, event.shiftKey);
+            }
+        });
+        craftingGrid.append(button);
     });
+
+    const matches = matchingCraftingRecipes();
+    if (!matches.some((recipe) => recipe.id === selectedCraftingRecipeId)) {
+        selectedCraftingRecipeId = matches[0]?.id || '';
+    }
+    craftingResults.replaceChildren();
+    if (!matches.length) {
+        const hint = document.createElement('p');
+        hint.className = 'crafting-empty';
+        hint.textContent = '点击左侧物品添加材料';
+        craftingResults.append(hint);
+    } else {
+        for (const recipe of matches) {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = `crafting-result${recipe.id === selectedCraftingRecipeId ? ' selected' : ''}`;
+            button.append(createItemIcon(recipe.output.itemId));
+            const label = document.createElement('span');
+            label.textContent = recipe.label;
+            button.append(label);
+            button.addEventListener('click', () => {
+                selectedCraftingRecipeId = recipe.id;
+                renderCrafting();
+            });
+            craftingResults.append(button);
+        }
+    }
+    craftButton.disabled = !matches.length || currentGameMode !== 'survival';
 }
 
 function renderInventory() {
     renderHotbar();
     renderBackpack();
+    renderCrafting();
+}
+
+function inputLabel(code) {
+    const labels = {
+        ShiftLeft: '左 Shift', ShiftRight: '右 Shift', Slash: '/', Space: '空格',
+        Mouse0: '鼠标左键', Mouse1: '鼠标中键', Mouse2: '鼠标右键',
+        ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→'
+    };
+    if (labels[code]) return labels[code];
+    if (/^Key[A-Z]$/.test(code)) return code.slice(3);
+    if (/^Digit\d$/.test(code)) return code.slice(5);
+    if (/^Numpad\d$/.test(code)) return `小键盘 ${code.slice(6)}`;
+    return code.replace(/([a-z])([A-Z])/g, '$1 $2');
+}
+
+function renderSettings() {
+    for (const button of settingBindingButtons) {
+        const binding = button.dataset.binding;
+        const settingValue = binding === 'settingsKey' ? gameSettings.settingsKeys : gameSettings[binding];
+        const codes = Array.isArray(settingValue) ? settingValue : [settingValue];
+        button.textContent = bindingCaptureName === binding ? '请按键…' : codes.map(inputLabel).join(' / ');
+        button.classList.toggle('listening', bindingCaptureName === binding);
+    }
+    mouseSensitivityInput.value = String(gameSettings.mouseSensitivity);
+    mouseSensitivityValue.value = `${gameSettings.mouseSensitivity}%`;
+    fovInput.value = String(gameSettings.fov);
+    fovValue.value = `${gameSettings.fov}°`;
+    if (camera.fov !== gameSettings.fov) {
+        camera.fov = gameSettings.fov;
+        camera.updateProjectionMatrix();
+    }
+    horizontalDistanceInput.value = String(gameSettings.horizontalDistance);
+    horizontalDistanceValue.value = `${gameSettings.horizontalDistance} 区块`;
+    verticalDistanceInput.value = String(gameSettings.verticalDistance);
+    verticalDistanceValue.value = `${gameSettings.verticalDistance} 区块`;
+    transparentBlocksInput.checked = gameSettings.transparentBlocks;
+    const craftHint = craftButton.querySelector('kbd');
+    if (craftHint) {
+        const craftCodes = Array.isArray(gameSettings.craftKey) ? gameSettings.craftKey : [gameSettings.craftKey];
+        craftHint.textContent = craftCodes.map(inputLabel).join(' / ');
+    }
+}
+
+function openSettings() {
+    if (!worldActive || isDead || settingsOpen) return;
+    if (inventoryOpen) {
+        closeInventory();
+        if (inventoryOpen) return;
+    }
+    if (commandOpen) closeChat();
+    settingsOpen = true;
+    bindingCaptureName = '';
+    keys.clear();
+    player.sprinting = false;
+    player.sprintArmed = false;
+    player.sneaking = false;
+    stopMining();
+    if (document.pointerLockElement === canvas) document.exitPointerLock();
+    settingsStatus.textContent = '';
+    settingsScreen.hidden = false;
+    renderSettings();
+}
+
+function closeSettings() {
+    if (!settingsOpen) return;
+    settingsOpen = false;
+    bindingCaptureName = '';
+    settingsScreen.hidden = true;
+    renderSettings();
+}
+
+function applyBinding(code) {
+    if (!bindingCaptureName || !code) return false;
+    if (bindingCaptureName === 'settingsKey') gameSettings.settingsKeys = [code];
+    else gameSettings[bindingCaptureName] = code;
+    settingsStatus.textContent = `已设为 ${inputLabel(code)}`;
+    bindingCaptureName = '';
+    saveGameSettings();
+    renderSettings();
+    return true;
+}
+
+function applyTransparencySetting() {
+    for (const [blockType, materials] of Object.entries(blockMaterials)) {
+        const alphaTest = BLOCK_DEFINITIONS[blockType].alphaTest || 0;
+        for (const material of new Set(materials)) {
+            material.alphaTest = gameSettings.transparentBlocks ? alphaTest : 0;
+            material.needsUpdate = true;
+        }
+    }
+    for (const key of [...renderedChunkKeys]) disposeRenderedChunk(key);
+    chunkStreamSignature = '';
+    if (worldActive) refreshChunkStreaming(true);
 }
 
 function openInventory() {
-    if (!worldActive || isDead || inventoryOpen) return;
+    if (!worldActive || isDead || inventoryOpen || settingsOpen) return;
     inventoryOpen = true;
     keys.clear();
     player.sprinting = false;
@@ -1629,6 +2739,8 @@ function openInventory() {
 
 function closeInventory() {
     if (!inventoryOpen) return;
+    if (!returnCarriedItem()) return;
+    clearCraftingSlots();
     inventoryOpen = false;
     inventoryScreen.hidden = true;
     game.classList.remove('inventory-open');
@@ -1654,19 +2766,83 @@ function placeBlock(hit) {
     consumeActiveBlock();
 }
 
+function spawnNpcFromHit(hit) {
+    if (!hit || currentGameMode !== 'creative') return false;
+    const x = hit.block.x + hit.normal.x + 0.5;
+    const z = hit.block.z + hit.normal.z + 0.5;
+    let y = hit.block.y + 1;
+    const candidate = new THREE.Vector3(x, y, z);
+    while (y < MAX_PLACE_HEIGHT - 2 && npcCollidesAt(candidate)) {
+        y++;
+        candidate.y = y;
+    }
+    if (npcCollidesAt(candidate) || Math.hypot(x - player.pos.x, z - player.pos.z) < 0.9) return false;
+    spawnNpcAt(x, y, z);
+    scheduleWorldSave();
+    return true;
+}
+
+function useActiveItem(hit) {
+    const item = activeItem();
+    if (!item) return false;
+    if (item.kind === 'food') return consumeActiveFood();
+    if (item.kind === 'spawner') return spawnNpcFromHit(hit);
+    if (item.kind === 'block') {
+        placeBlock(hit);
+        return true;
+    }
+    return false;
+}
+
 const dropGeometry = new THREE.BoxGeometry(0.28, 0.28, 0.28);
+const itemDropGeometry = new THREE.PlaneGeometry(0.42, 0.42);
+const itemDropMaterials = new Map();
+
+function dropBaseYAt(x, y, z) {
+    let supportY = y - 1;
+    while (supportY >= 0 && blockAt(x, supportY, z) === 'air') supportY--;
+    return supportY + 1.2;
+}
 
 function spawnBlockDrop(blockType, x, y, z) {
     if (!ITEM_DEFINITIONS[blockType]) return;
-    let supportY = y - 1;
-    while (supportY >= 0 && blockAt(x, supportY, z) === 'air') supportY--;
     const materials = blockMaterials[blockType];
     const mesh = new THREE.Mesh(dropGeometry, [materials[0], materials[1], materials[2], materials[3], materials[4], materials[4]]);
-    const baseY = supportY + 1.2;
+    const baseY = dropBaseYAt(x, y, z);
     mesh.position.set(x + 0.5, baseY, z + 0.5);
     mesh.rotation.set(0.16, Math.random() * Math.PI * 2, -0.1);
     dropGroup.add(mesh);
     droppedItems.push({ mesh, itemId: blockType, baseY, phase: Math.random() * Math.PI * 2 });
+}
+
+function itemDropMaterial(itemId) {
+    if (!itemDropMaterials.has(itemId)) {
+        itemDropMaterials.set(itemId, new THREE.MeshBasicMaterial({
+            map: loadTexture(ITEM_DEFINITIONS[itemId].icon),
+            transparent: true,
+            alphaTest: 0.1,
+            depthWrite: false,
+            side: THREE.DoubleSide,
+            fog: false
+        }));
+    }
+    return itemDropMaterials.get(itemId);
+}
+
+function spawnItemDrop(itemId, x, y, z) {
+    if (!ITEM_DEFINITIONS[itemId]) return;
+    const mesh = new THREE.Group();
+    const material = itemDropMaterial(itemId);
+    for (const rotationY of [0, Math.PI / 2]) {
+        const plane = new THREE.Mesh(itemDropGeometry, material);
+        plane.rotation.y = rotationY;
+        mesh.add(plane);
+    }
+    const baseY = dropBaseYAt(x, y, z);
+    mesh.position.set(x + 0.5, baseY, z + 0.5);
+    mesh.rotation.y = Math.random() * Math.PI * 2;
+    dropGroup.add(mesh);
+    droppedItems.push({ mesh, itemId, baseY, phase: Math.random() * Math.PI * 2 });
 }
 
 function clearDroppedItems() {
@@ -1695,10 +2871,15 @@ function removeBlock(hit, createDrop = currentGameMode === 'survival') {
     if (!hit) return;
     const blockType = blockAt(hit.block.x, hit.block.y, hit.block.z);
     if (blockType === 'air') return;
+    const heldItem = activeItem();
+    const usedAxe = heldItem && heldItem.kind === 'tool' && heldItem.toolType === 'axe';
     setEditedBlock(hit.block.x, hit.block.y, hit.block.z, 'air');
     rebuildChunksAround(hit.block.x, hit.block.y, hit.block.z);
     if (createDrop && (blockType !== 'stone' || hasStoneDropTool())) {
         spawnBlockDrop(blockType, hit.block.x, hit.block.y, hit.block.z);
+    }
+    if (createDrop && blockType === 'pine_leaves' && usedAxe && Math.random() < 1 / 3) {
+        spawnItemDrop('apple', hit.block.x, hit.block.y, hit.block.z);
     }
 }
 
@@ -1743,8 +2924,12 @@ function updateCrackOverlay(hit, progress) {
 }
 
 function updateMining(now) {
-    if (currentGameMode !== 'survival' || !miningHeld || inventoryOpen || commandOpen || isDead || document.pointerLockElement !== canvas) {
+    if (currentGameMode !== 'survival' || !miningHeld || inventoryOpen || commandOpen || settingsOpen || isDead || document.pointerLockElement !== canvas) {
         if (miningHeld) resetMiningTarget();
+        return;
+    }
+    if (getAimNpc()) {
+        resetMiningTarget();
         return;
     }
     const hit = getAimHit();
@@ -1793,7 +2978,7 @@ function addChatMessage(message, isError = false) {
 }
 
 function openChat(prefill = '') {
-    if (!worldActive || isDead || inventoryOpen) return;
+    if (!worldActive || isDead || inventoryOpen || settingsOpen) return;
     commandOpen = true;
     keys.clear();
     stopMining();
@@ -1853,6 +3038,23 @@ function executeCommand(commandText) {
         setHealth(value, '生命值被指令清空');
         return;
     }
+    if (command === 'clear') {
+        const target = parts[0] || 'myself';
+        if (!isSelfTarget(target)) return addChatMessage(`找不到玩家：${target}`, true);
+        clearCraftingSlots();
+        hotbarItems = Array(HOTBAR_SIZE).fill(null);
+        if (currentGameMode === 'survival') {
+            backpackItems = Array(BACKPACK_SIZE).fill(null);
+            itemCounts.clear();
+        } else {
+            backpackItems = [...defaultCreativeInventory().b];
+            while (backpackItems.length < BACKPACK_SIZE) backpackItems.push(null);
+        }
+        renderInventory();
+        scheduleWorldSave();
+        addChatMessage(`${PLAYER_NAME} 的物品栏已清空。`);
+        return;
+    }
     if (command === 'kill') {
         const target = parts[0] || 'myself';
         if (!isSelfTarget(target)) return addChatMessage(`找不到玩家：${target}`, true);
@@ -1885,17 +3087,25 @@ function submitChatInput() {
 }
 
 function setupInput() {
+    document.addEventListener('pointermove', updateCarriedItemPosition);
     canvas.addEventListener('click', () => {
-        if (!worldActive || isDead || inventoryOpen || commandOpen) return;
+        if (!worldActive || isDead || inventoryOpen || commandOpen || settingsOpen) return;
         if (document.pointerLockElement !== canvas) canvas.requestPointerLock();
     });
     document.addEventListener('mousemove', (event) => {
-        if (!worldActive || isDead || inventoryOpen || commandOpen || document.pointerLockElement !== canvas) return;
-        player.yaw -= event.movementX * 0.0023;
-        player.pitch -= event.movementY * 0.0023;
+        if (!worldActive || isDead || inventoryOpen || commandOpen || settingsOpen || document.pointerLockElement !== canvas) return;
+        const mouseScale = 0.0023 * gameSettings.mouseSensitivity / 100;
+        player.yaw -= event.movementX * mouseScale;
+        player.pitch -= event.movementY * mouseScale;
         player.pitch = Math.max(-MAX_PITCH, Math.min(MAX_PITCH, player.pitch));
     });
     document.addEventListener('keydown', (event) => {
+        if (settingsOpen) {
+            event.preventDefault();
+            if (bindingCaptureName) applyBinding(event.code);
+            else if (event.code === 'Escape' || gameSettings.settingsKeys.includes(event.code)) closeSettings();
+            return;
+        }
         if (commandOpen) {
             if (event.code === 'Escape') {
                 event.preventDefault();
@@ -1908,9 +3118,9 @@ function setupInput() {
             openChat('');
             return;
         }
-        if (worldActive && !isDead && !inventoryOpen && event.key === '/') {
+        if (worldActive && !isDead && !inventoryOpen && !event.repeat && event.code === gameSettings.commandKey) {
             event.preventDefault();
-            openChat('/');
+            openChat(event.code === 'Slash' ? '/' : '');
             return;
         }
         if (event.code === 'KeyE' || event.code === 'Tab') {
@@ -1923,17 +3133,31 @@ function setupInput() {
             closeInventory();
             return;
         }
+        const craftKeys = Array.isArray(gameSettings.craftKey) ? gameSettings.craftKey : [gameSettings.craftKey];
+        if (craftKeys.includes(event.code) && inventoryOpen) {
+            event.preventDefault();
+            if (!event.repeat) craftSelectedRecipe();
+            return;
+        }
+        if (worldActive && !isDead && !inventoryOpen && !event.repeat && gameSettings.settingsKeys.includes(event.code)) {
+            event.preventDefault();
+            openSettings();
+            return;
+        }
         if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(event.code)) event.preventDefault();
         if (!worldActive || isDead || inventoryOpen) return;
         keys.add(event.code);
+        if (!event.repeat && event.code === gameSettings.placeKey && document.pointerLockElement === canvas) {
+            useActiveItem(getAimHit());
+        }
         if (event.code === 'Space' && !event.repeat && currentGameMode === 'creative') {
             const now = performance.now();
             if (now - lastSpaceTapAt <= DOUBLE_SPACE_WINDOW_MS) {
                 player.flying = !player.flying;
                 player.velocity.y = 0;
                 player.onGround = false;
+                fallPeakY = player.pos.y;
                 lastSpaceTapAt = -Infinity;
-                addChatMessage(player.flying ? '飞行已开启。' : '飞行已关闭。');
             } else {
                 lastSpaceTapAt = now;
             }
@@ -1943,7 +3167,7 @@ function setupInput() {
             player.sprinting = false;
             player.sprintArmed = !cancelSprint;
         }
-        if ((event.code === 'ShiftLeft' || event.code === 'ShiftRight') && !player.flying) {
+        if (event.code === gameSettings.sneakKey && !player.flying) {
             player.sneaking = true;
             player.sprinting = false;
             player.sprintArmed = false;
@@ -1957,12 +3181,12 @@ function setupInput() {
     document.addEventListener('keyup', (event) => {
         keys.delete(event.code);
         if (event.code === 'Space') jumpQueuedUntil = 0;
-        if (event.code === 'ShiftLeft' || event.code === 'ShiftRight') {
-            player.sneaking = keys.has('ShiftLeft') || keys.has('ShiftRight');
+        if (event.code === gameSettings.sneakKey) {
+            player.sneaking = keys.has(gameSettings.sneakKey);
         }
     });
     document.addEventListener('wheel', (event) => {
-        if (!worldActive || isDead || inventoryOpen || commandOpen || document.pointerLockElement !== canvas) return;
+        if (!worldActive || isDead || inventoryOpen || commandOpen || settingsOpen || document.pointerLockElement !== canvas) return;
         event.preventDefault();
         selectSlot(selectedSlot + (event.deltaY > 0 ? 1 : -1));
     }, { passive: false });
@@ -1975,18 +3199,35 @@ function setupInput() {
         stopMining();
     });
     canvas.addEventListener('mousedown', (event) => {
-        if (!worldActive || isDead || inventoryOpen || commandOpen || document.pointerLockElement !== canvas) return;
+        if (!worldActive || isDead || inventoryOpen || commandOpen || settingsOpen || document.pointerLockElement !== canvas) return;
+        const mouseCode = `Mouse${event.button}`;
+        keys.add(mouseCode);
+        if (mouseCode === gameSettings.sneakKey && !player.flying) {
+            player.sneaking = true;
+            player.sprinting = false;
+            player.sprintArmed = false;
+        }
         if (event.button === 0) {
-            toolSwingStartedAt = performance.now();
-            if (currentGameMode === 'creative') removeBlock(getAimHit(), false);
-            else {
-                miningHeld = true;
-                resetMiningTarget();
+            const now = performance.now();
+            const aimedNpc = getAimNpc();
+            if (aimedNpc) {
+                stopMining();
+                attackNpc(aimedNpc, now);
+            } else {
+                toolSwingStartedAt = now;
+                if (currentGameMode === 'creative') removeBlock(getAimHit(), false);
+                else {
+                    miningHeld = true;
+                    resetMiningTarget();
+                }
             }
         }
-        if (event.button === 2) placeBlock(getAimHit());
+        if (mouseCode === gameSettings.placeKey) useActiveItem(getAimHit());
     });
     document.addEventListener('mouseup', (event) => {
+        const mouseCode = `Mouse${event.button}`;
+        keys.delete(mouseCode);
+        if (mouseCode === gameSettings.sneakKey) player.sneaking = false;
         if (event.button === 0) stopMining();
     });
     document.addEventListener('pointerlockchange', () => {
@@ -1994,6 +3235,56 @@ function setupInput() {
     });
     canvas.addEventListener('contextmenu', (event) => event.preventDefault());
     inventoryCloseButton.addEventListener('click', closeInventory);
+    craftButton.addEventListener('click', craftSelectedRecipe);
+    settingsCloseButton.addEventListener('click', closeSettings);
+    for (const button of settingBindingButtons) {
+        button.addEventListener('click', () => {
+            bindingCaptureName = button.dataset.binding;
+            settingsStatus.textContent = '请按下新的键或鼠标键。';
+            renderSettings();
+        });
+    }
+    document.addEventListener('mousedown', (event) => {
+        if (!settingsOpen || !bindingCaptureName || event.target.closest('[data-binding]')) return;
+        event.preventDefault();
+        event.stopPropagation();
+        applyBinding(`Mouse${event.button}`);
+    }, true);
+    mouseSensitivityInput.addEventListener('input', () => {
+        gameSettings.mouseSensitivity = clampInteger(mouseSensitivityInput.value, 10, 200, 100);
+        mouseSensitivityValue.value = `${gameSettings.mouseSensitivity}%`;
+    });
+    mouseSensitivityInput.addEventListener('change', saveGameSettings);
+    fovInput.addEventListener('input', () => {
+        gameSettings.fov = clampInteger(fovInput.value, 50, 90, 74);
+        fovValue.value = `${gameSettings.fov}°`;
+        camera.fov = gameSettings.fov;
+        camera.updateProjectionMatrix();
+    });
+    fovInput.addEventListener('change', saveGameSettings);
+    horizontalDistanceInput.addEventListener('input', () => {
+        gameSettings.horizontalDistance = clampInteger(horizontalDistanceInput.value, 1, 8, 2);
+        horizontalDistanceValue.value = `${gameSettings.horizontalDistance} 区块`;
+    });
+    horizontalDistanceInput.addEventListener('change', () => {
+        saveGameSettings();
+        chunkStreamSignature = '';
+        refreshChunkStreaming(true);
+    });
+    verticalDistanceInput.addEventListener('input', () => {
+        gameSettings.verticalDistance = clampInteger(verticalDistanceInput.value, 1, 6, 2);
+        verticalDistanceValue.value = `${gameSettings.verticalDistance} 区块`;
+    });
+    verticalDistanceInput.addEventListener('change', () => {
+        saveGameSettings();
+        chunkStreamSignature = '';
+        refreshChunkStreaming(true);
+    });
+    transparentBlocksInput.addEventListener('change', () => {
+        gameSettings.transparentBlocks = transparentBlocksInput.checked;
+        saveGameSettings();
+        applyTransparencySetting();
+    });
     commandForm.addEventListener('submit', (event) => {
         event.preventDefault();
         submitChatInput();
@@ -2001,13 +3292,13 @@ function setupInput() {
 }
 
 function setupWorldMenus() {
-    worldsButton.addEventListener('click', showWorldsMenu);
-    worldsBackButton.addEventListener('click', showMainMenu);
-    createWorldForm.addEventListener('submit', (event) => {
+    worldsButton?.addEventListener('click', showWorldsMenu);
+    worldsBackButton?.addEventListener('click', showMainMenu);
+    createWorldForm?.addEventListener('submit', (event) => {
         event.preventDefault();
         createWorldFromForm();
     });
-    saveExitButton.addEventListener('click', saveAndExitWorld);
+    saveExitButton?.addEventListener('click', saveAndExitWorld);
     window.addEventListener('beforeunload', () => {
         if (worldActive) saveActiveWorld();
     });
@@ -2023,24 +3314,37 @@ function animate() {
         updateDeathState(now);
     } else {
         updatePlayer(delta);
+        refreshChunkStreaming();
+        processNextChunk();
         updateVoidDamage();
+        if (!isDead) updateNpcs(delta, now);
+        if (!isDead) updateHealthRegeneration(now);
         if (!isDead) updateDroppedItems(delta, now);
-        if (!isDead && !inventoryOpen && !commandOpen) {
+        if (!isDead && !inventoryOpen && !commandOpen && !settingsOpen) {
             updateFaceHighlight();
             updateMining(now);
         } else {
             faceHighlight.visible = false;
-            if (commandOpen) resetMiningTarget();
+            if (commandOpen || settingsOpen) resetMiningTarget();
         }
     }
     updateHeldItemAnimation(now);
+    updateAttackCooldown(now);
     renderer.render(scene, camera);
 }
 
 renderInventory();
+renderSettings();
 resize();
 setupInput();
 setupWorldMenus();
-showMainMenu();
+const requestedWorldId = new URLSearchParams(location.search).get('world');
+if (requestedWorldId) {
+    const requestedWorld = readWorldCollection().find((world) => world.i === requestedWorldId);
+    if (requestedWorld) loadWorld(requestedWorld);
+    else location.replace('worlds.html');
+} else {
+    location.replace('worlds.html');
+}
 window.addEventListener('resize', resize);
 animate();

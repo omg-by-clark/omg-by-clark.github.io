@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <script src="../../../privacy.js"></script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Blockverse · 世界</title>
+    <link rel="icon" href="texture-packs/default-1/grass3.png" type="image/png">
+    <link rel="stylesheet" href="style.css?v=crafting-2">
+</head>
+<body>
+    <main id="game" class="world-inactive menu-page">
+        <section class="front-end">
+            <section class="menu-screen worlds-menu">
+                <div class="worlds-panel">
+                    <header class="worlds-heading"><a class="text-button" href="index.html">← 返回主页</a><div><h1>世界</h1><p>创建新世界，或继续已有的冒险。</p></div></header>
+                    <form id="create-world-form" class="create-world-form">
+                        <label><span>世界名称</span><input id="world-name" type="text" maxlength="32" placeholder="我的世界" autocomplete="off"></label>
+                        <label><span>种子</span><input id="world-seed" type="text" maxlength="64" placeholder="留空则随机生成" autocomplete="off"></label>
+                        <label><span>默认游戏模式</span><select id="world-mode"><option value="survival">生存模式</option><option value="creative">创造模式</option></select></label>
+                        <button class="menu-button create-world-button" type="submit">生成世界</button>
+                    </form>
+                    <p id="world-storage-status" class="world-storage-status" aria-live="polite"></p>
+                    <div class="saved-worlds-heading"><h2>已保存的世界</h2><span id="saved-world-count">0 个世界</span></div>
+                    <div id="saved-world-list" class="saved-world-list"></div>
+                </div>
+            </section>
+        </section>
+    </main>
+    <script src="worlds.js?v=1"></script>
+</body>
+</html>

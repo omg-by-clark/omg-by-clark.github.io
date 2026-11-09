@@ -1,5 +1,20 @@
 # game-map.yaml: 帮助 home.html 获取游戏的名称、介绍、和路径
 
+
+# omg-by-clark.github.io/games: A website for playing games and have fun.
+# Copyright (C) 2026  Chi (Clark) Zhang
+
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU Affero General Public License as published
+# by the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU Affero General Public License for more details.
+
+
 # desc-zh = 中文介绍
 # desc-en = 英文介绍
 #    path = 路径
@@ -114,8 +129,8 @@
   tags: ["civilization", "strategy", "simulation", "webgl"]
 
 - name: "Blockverse"
-  desc-zh: "第一视角方块世界。探索由柏林噪声生成的草原、树林和山地，采集松木并使用斧头、镐子建造自己的世界。"
-  desc-en: "A first-person block world with Perlin-noise plains, pine forests, and mountains. Gather pine wood, use axes and pickaxes, and build freely."
+  desc-zh: "【网站游玩数 Top1】一个第一视角方块世界游戏。创建世界，然后尽情的探索建造吧。"
+  desc-en: "A first-person block world with plains, pine forests, and mountains. Gather pine wood, use axes and pickaxes, and build freely."
   controls-zh: "WASD 或方向键移动；X 切换疾跑，按住 Shift 潜行，空格跳跃。数字键 1-0 或鼠标滚轮切换 10 格物品栏；按住左键挖掘，右键放置；E 或 Tab 打开背包，Shift+点击在背包和物品栏之间快速移动物品。"
   controls-en: "Move with WASD or arrow keys; toggle sprint with X, hold Shift to sneak, and jump with Space. Use 1-0 or the mouse wheel to switch the 10-slot hotbar; hold left click to mine and right click to place. Press E or Tab for the backpack, then Shift-click to quick-move items."
   path: "code/blockverse/index.html"

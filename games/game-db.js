@@ -1,7 +1,16 @@
-/*
-    Game-site Supabase client.
-    This database is separate from the main posting database in ../db.js.
-*/
+// game-db.js
+// omg-by-clark.github.io/games: A website for playing games and have fun.
+    // Copyright (C) 2026  Chi (Clark) Zhang
+
+    // This program is free software: you can redistribute it and/or modify
+    // it under the terms of the GNU Affero General Public License as published
+    // by the Free Software Foundation, either version 3 of the License, or
+    // (at your option) any later version.
+
+    // This program is distributed in the hope that it will be useful,
+    // but WITHOUT ANY WARRANTY; without even the implied warranty of
+    // MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    // GNU Affero General Public License for more details.
 const GAME_SUPABASE_URL = 'https://tncstaoinrvcwpncjier.supabase.co';
 const GAME_SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRuY3N0YW9pbnJ2Y3dwbmNqaWVyIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODA3MjYzNjYsImV4cCI6MjA5NjMwMjM2Nn0.D1ZixKRIb1KUXq3DcUByBFlbxDeiAZtpo-u10fVFI5o';
 

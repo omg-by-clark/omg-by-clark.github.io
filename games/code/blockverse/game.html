@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <script src="../../../privacy.js"></script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Blockverse · 游戏</title>
+    <link rel="icon" href="texture-packs/default-1/grass3.png" type="image/png">
+    <link rel="stylesheet" href="style.css?v=npc-combat-2">
+</head>
+<body>
+    <main id="game" class="world-inactive">
+        <canvas id="world" aria-label="Blockverse world"></canvas>
+        <section id="game-loading" class="game-loading" aria-live="polite">
+            <div class="game-loading-card">
+                <strong id="game-loading-title">正在生成世界</strong>
+                <span id="game-loading-detail">读取地形与方块数据……</span>
+                <div class="game-loading-track"><div id="game-loading-fill"></div></div>
+                <a id="game-loading-back" class="text-button" href="worlds.html" hidden>返回世界列表</a>
+            </div>
+        </section>
+        <section id="world-controls" class="world-controls" hidden><span id="save-indicator">已保存</span><button id="save-exit" type="button">保存并退出</button></section>
+        <section class="coords" aria-label="coordinates"><strong id="coords">X 0 Y 4 Z 0</strong><span id="biome-label">草原 · Plains</span><span id="mode-label">生存模式</span></section>
+        <section id="health-bar" class="health-bar" aria-label="生命值" hidden></section>
+        <section id="hunger-bar" class="hunger-bar" aria-label="饱食度" hidden></section>
+        <div class="crosshair" aria-hidden="true"></div>
+        <svg id="attack-cooldown" class="attack-cooldown" viewBox="0 0 40 40" aria-hidden="true" hidden><circle id="attack-cooldown-circle" cx="20" cy="20" r="16" pathLength="1"></circle></svg>
+        <section id="break-progress" class="break-progress" aria-label="挖掘进度" hidden><span id="break-label">挖掘中</span><div class="break-track"><div id="break-fill" class="break-fill"></div></div></section>
+        <section id="hotbar" class="hotbar" aria-label="物品栏"></section>
+        <section id="command-console" class="command-console" hidden><div id="command-log" class="command-log" aria-live="polite"></div><form id="command-form"><span aria-hidden="true">›</span><input id="command-input" type="text" autocomplete="off" spellcheck="false" aria-label="输入消息或指令" placeholder="输入消息；以 / 开头执行指令"></form></section>
+        <section id="inventory-screen" class="inventory-screen" aria-label="背包" hidden>
+            <div class="inventory-panel">
+                <div class="inventory-heading"><div><h1>背包与合成</h1><p>点击物品拿起，再次点击槽位放下；Shift + 点击可在背包与物品栏之间快速移动。</p></div><button id="inventory-close" class="inventory-close" type="button" aria-label="关闭背包">×</button></div>
+                <div class="inventory-body">
+                    <section class="backpack-pane" aria-labelledby="backpack-title"><h2 id="backpack-title">背包</h2><div id="backpack-grid" class="backpack-grid"></div></section>
+                    <section class="crafting-pane" aria-labelledby="crafting-title"><h2 id="crafting-title">合成栏</h2><p>材料无需排序，每格可以堆叠。</p><div id="crafting-grid" class="crafting-grid" aria-label="合成材料"></div><div id="crafting-results" class="crafting-results" aria-label="可合成物品"></div><button id="craft-button" class="craft-button" type="button">合成 <kbd>C</kbd></button></section>
+                </div>
+                <p id="inventory-status" class="inventory-status" aria-live="polite"></p>
+            </div>
+        </section>
+        <section id="settings-screen" class="settings-screen" aria-label="游戏设置" hidden>
+            <div class="settings-panel">
+                <div class="settings-heading"><div><h1>设置</h1><p>点击按键按钮后，再按下想使用的键或鼠标键。</p></div><button id="settings-close" class="inventory-close" type="button" aria-label="关闭设置">×</button></div>
+                <div class="settings-columns">
+                    <section class="settings-group" aria-labelledby="controls-settings-title">
+                        <h2 id="controls-settings-title">按键</h2>
+                        <div class="settings-row"><span>潜行按键</span><button id="setting-sneak-key" type="button" data-binding="sneakKey"></button></div>
+                        <div class="settings-row"><span>输入指令按键</span><button id="setting-command-key" type="button" data-binding="commandKey"></button></div>
+                        <div class="settings-row"><span>放置方块按键</span><button id="setting-place-key" type="button" data-binding="placeKey"></button></div>
+                        <div class="settings-row"><span>合成按键</span><button id="setting-craft-key" type="button" data-binding="craftKey"></button></div>
+                        <div class="settings-row"><span>打开设置按键</span><button id="setting-settings-key" type="button" data-binding="settingsKey"></button></div>
+                    </section>
+                    <section class="settings-group" aria-labelledby="render-settings-title">
+                        <h2 id="render-settings-title">渲染</h2>
+                        <label class="settings-slider"><span>鼠标灵敏度 <output id="mouse-sensitivity-value"></output></span><input id="mouse-sensitivity" type="range" min="10" max="200" step="5"></label>
+                        <label class="settings-slider"><span>视野范围 FOV <output id="fov-value"></output></span><input id="fov" type="range" min="50" max="90" step="1"></label>
+                        <label class="settings-slider"><span>水平区块加载距离 <output id="horizontal-distance-value"></output></span><input id="horizontal-distance" type="range" min="1" max="8" step="1"></label>
+                        <label class="settings-slider"><span>垂直区块加载距离 <output id="vertical-distance-value"></output></span><input id="vertical-distance" type="range" min="1" max="6" step="1"></label>
+                        <label class="settings-toggle"><span><strong>透明方块</strong><small>关闭后，树叶等透明部分会显示为黑色。</small></span><input id="transparent-blocks" type="checkbox"></label>
+                    </section>
+                </div>
+                <p id="settings-status" class="settings-status" aria-live="polite"></p>
+            </div>
+        </section>
+        <section id="death-screen" class="death-screen" aria-live="assertive" hidden><div class="death-content"><h1>你死了！</h1><p id="death-reason-zh" class="death-reason-zh">坠入虚空</p><p class="respawn-message">将于 <strong id="respawn-countdown">3</strong> 秒重生</p></div></section>
+    </main>
+    <script src="../chrome-dino-3d/libs/three/three.min.js"></script>
+    <script src="game.js?v=settings-view-2"></script>
+</body>
+</html>
