@@ -387,7 +387,7 @@
     </div>
 
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-    <script src="db.js?v=20260729-ban-hotfix-2"></script>
+    <script src="db.js?v=20261227-passwords-1"></script>
     <script src="games/game-db.js"></script>
     <script>
         const lang = localStorage.getItem('lang') || 'zh';
@@ -565,14 +565,7 @@
 
             try {
                 const webpBlob = await convertToWebP(file);
-                const safeName = getSafeFileName(username);
-
-                const { data, error } = await _supabase.storage
-                    .from('avatars')
-                    .upload(`${safeName}.webp`, webpBlob, {
-                        contentType: 'image/webp',
-                        upsert: true
-                    });
+                const { error } = await uploadOwnAvatar(webpBlob);
 
                 if (error) throw error;
 
@@ -629,15 +622,7 @@
                 return { data: row || null, error: null };
             }
 
-            if (!isMissingRpcError(error)) return { data: null, error };
-
-            const fallback = await _supabase
-                .from('users')
-                .select('username, points, inventory, check_in_count, daily_streak, last_check_in')
-                .eq('username', username)
-                .single();
-
-            return fallback;
+            return { data: null, error };
         }
 
         // init 函数在页面加载时运行，初始化翻译、读取用户信息以及加载用户头像
@@ -732,21 +717,7 @@
                 return { data: row || null, error: null };
             }
 
-            if (!isMissingRpcError(error)) return { data: null, error };
-
-            const fallbackResult = await _supabase.from('users').update(fallbackPayload).eq('username', user);
-            if (fallbackResult.error) return { data: null, error: fallbackResult.error };
-            return {
-                data: {
-                    reward_points: fallbackPayload.points - currentPoints,
-                    total_points: fallbackPayload.points,
-                    check_in_count: fallbackPayload.check_in_count,
-                    daily_streak: fallbackPayload.daily_streak,
-                    last_check_in: fallbackPayload.last_check_in,
-                    already_checked: false
-                },
-                error: null
-            };
+            return { data: null, error };
         }
 
         /* dailyCheckIn
@@ -842,29 +813,19 @@
             const confirmMsg = lang === 'zh' ? "确定要修改密码吗？修改后将自动退出登录。" : "Sure to change password? This will logout you.";
             if (!confirm(confirmMsg)) return;
 
-            const oldHash = await hashPassword(oldRaw);
-            const newHash = await hashPassword(newRaw);
-            const { data: changedByRpc, error: rpcError } = await _supabase.rpc('change_user_password', {
-                p_username: username,
-                p_old_password_sha256: oldHash,
-                p_new_password_sha256: newHash
+            const { data: changedByRpc, error: rpcError } = await _supabase.rpc('omg_password_change', {
+                p_old_password: oldRaw,
+                p_new_password: newRaw
             });
 
             if (!rpcError) {
                 if (!changedByRpc) return alert(lang === 'zh' ? "原密码错误！" : "Wrong current password!");
-            } else if (isMissingRpcError(rpcError)) {
-                const { data } = await _supabase.from('users').select('password').eq('username', username).single();
-
-                if (data.password !== oldHash) return alert(lang === 'zh' ? "原密码错误！" : "Wrong current password!");
-
-                const fallback = await _supabase.from('users').update({ password: newHash }).eq('username', username);
-                if (fallback.error) return alert("Error: " + fallback.error.message);
             } else {
                 return alert("Error: " + rpcError.message);
             }
 
             alert(lang === 'zh' ? "修改成功！请重新登录。" : "Success! Please login again.");
-            localStorage.clear();
+            await signOutUser();
             window.location.href = 'sign-in.html';
         }
 

@@ -581,9 +581,9 @@
     </div>
 
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-    <script src="db.js"></script>
+    <script src="db.js?v=20261227-passwords-1"></script>
     <script src="omg-render.js?v=20260715-preview-blocks"></script>
-    <script src="omg-vote.js"></script>
+    <script src="omg-vote.js?v=20261227-passwords-1"></script>
     <script>
         const lang = localStorage.getItem('lang') || 'zh';
         if (localStorage.getItem('theme') === 'dark') document.body.classList.add('dark');
@@ -594,7 +594,7 @@
             el.placeholder = (lang === 'zh' ? el.getAttribute('data-zh-ph') : el.getAttribute('data-en-ph'));
         });
     </script>
-    <script src="content.js"></script>
+    <script src="content.js?v=20261227-passwords-1"></script>
 </body>
 
 </html>

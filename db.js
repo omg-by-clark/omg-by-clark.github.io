@@ -266,7 +266,59 @@ const BAN_TRACE_STORAGE_KEY = 'omg_ban_trace_v1';
 
 const _supabaseRaw = isOfflineTestMode()
     ? createOfflineSupabaseClient()
-    : createClient(SUPABASE_URL, SUPABASE_KEY);
+    : createClient(SUPABASE_URL, SUPABASE_KEY, {
+        global: { fetch: async (url, options = {}) => {
+            const headers = new Headers(options.headers);
+            const token = localStorage.getItem('omg_member_session');
+            if (token) headers.set('x-omg-session', token);
+            let visitor = localStorage.getItem('omg_visitor_id');
+            if (!visitor) { visitor = crypto.randomUUID(); localStorage.setItem('omg_visitor_id', visitor); }
+            headers.set('x-omg-visitor', visitor);
+            return fetch(url, { ...options, headers });
+        } }
+    });
+
+/* 用途：保持现有 OMG 用户名密码登录，以服务器签发的随机会话验证数据库和头像操作。 */
+async function signOutUser() {
+    if (!isOfflineTestMode()) {
+        // 先撤销数据库绑定，再清除浏览器会话；不能只删除显示用的用户名。
+        await _supabaseRaw.rpc('omg_logout');
+        localStorage.removeItem('omg_member_session');
+    }
+    for (const key of ['username', 'id_im', 'userPoints', 'isAdmin', 'omg_member_session']) localStorage.removeItem(key);
+    sessionStorage.removeItem('omg_admin_session_v1');
+    clearBanCache();
+}
+
+async function fetchCurrentUserProfile() {
+    if (isOfflineTestMode()) {
+        return _supabaseRaw.from('users').select('*').eq('username', localStorage.getItem('username')).maybeSingle();
+    }
+    const { data, error } = await _supabaseRaw.rpc('omg_current_profile');
+    return { data: unwrapRpcRow(data), error };
+}
+
+async function createPostWithRpc(title, content, keywords) {
+    if (isOfflineTestMode()) {
+        return _supabaseRaw.from('posts').insert([{
+            nickname: localStorage.getItem('username'), title, content, keywords, likes: 0
+        }]).select('id').single();
+    }
+    const { data, error } = await _supabase.rpc('omg_create_post', {
+        p_title: title, p_content: content, p_keywords: keywords
+    });
+    return { data: unwrapRpcRow(data), error };
+}
+
+async function uploadOwnAvatar(blob) {
+    if (blob.size > 5 * 1024 * 1024) return { error: { message: '图片不能超过 5MB。' } };
+    const profile = await fetchCurrentUserProfile();
+    if (profile.error || !profile.data) return { error: profile.error || { message: '请重新登录。' } };
+    const name = btoa(encodeURIComponent(profile.data.username)).replace(/=/g, '');
+    return _supabaseRaw.storage.from('avatars').upload(`${name}.webp`, blob, {
+        contentType: 'image/webp', upsert: true
+    });
+}
 
 function getBanCheckUsername(explicitUsername = '') {
     const username = explicitUsername || localStorage.getItem('username') || '';
@@ -451,9 +503,7 @@ function unwrapMaybeSingleRow(data) {
 async function fetchBanStateViaPrivateProfile(username, extra = {}) {
     if (!username || isOfflineTestMode()) return { state: null, error: null, supported: false };
 
-    const { data, error } = await _supabaseRaw.rpc('get_private_user_profile', {
-        p_username: username
-    });
+    const { data, error } = await _supabaseRaw.rpc('omg_current_profile');
 
     if (error) return { state: null, error, supported: true };
 
@@ -525,6 +575,13 @@ async function ensureUserNotBanned(options = {}) {
     const runner = (async () => {
         const result = await fetchBanStateFromDatabase(username, { lastRefreshAtUtc });
         if (result.error) {
+            if (result.error.code === '28000') {
+                for (const key of ['username', 'id_im', 'userPoints', 'isAdmin']) localStorage.removeItem(key);
+                if (!isSignInPage()) {
+                    window.location.replace(`sign-in.html?redirect=${encodeURIComponent(window.location.pathname + window.location.search)}`);
+                }
+                return { allowed: false, state: null, error: result.error };
+            }
             appendBanTrace('ensure_user_not_banned:error', {
                 username,
                 message: String(result.error.message || result.error.code || 'unknown')
@@ -628,13 +685,20 @@ async function runGuardedRpc(name, args = {}) {
         usernameHint: args && typeof args.p_username === 'string' ? args.p_username : ''
     });
     if (rpcName === 'login_user' || rpcName === 'register_user') {
-        return _supabaseRaw.rpc(name, args);
+        return { data: null, error: { message: '请刷新页面后使用新版登录入口。' } };
     }
 
     const usernameHint = args && typeof args.p_username === 'string' ? args.p_username : '';
     const check = await ensureUserNotBanned({ username: usernameHint });
     if (!check.allowed) return { data: null, error: createBannedError(check.state) };
-    return _supabaseRaw.rpc(name, args);
+    const secureNames = {
+        get_private_user_profile: 'omg_current_profile',
+        daily_check_in: 'omg_daily_check_in',
+        create_comment: 'omg_create_comment',
+        change_user_password: 'omg_change_user_password'
+    };
+    const rpcArgs = rpcName === 'get_private_user_profile' ? {} : args;
+    return _supabaseRaw.rpc(secureNames[rpcName] || name, rpcArgs);
 }
 
 const _supabase = Object.create(_supabaseRaw);
@@ -680,11 +744,8 @@ window.OMG_BAN = {
     clear(username = '') {
         clearBanCache(username || getBanCheckUsername());
     },
-    switchAccount() {
-        localStorage.removeItem('username');
-        localStorage.removeItem('userPoints');
-        sessionStorage.removeItem('omg_admin_session_v1');
-        clearBanCache();
+    async switchAccount() {
+        await signOutUser();
         window.location.replace('sign-in.html');
     }
 };
@@ -715,13 +776,13 @@ function isMissingRpcError(error) {
     return error.code === 'PGRST202' || message.includes('Could not find') || message.includes('not found');
 }
 
-async function loginUserWithRpc(username, passwordSha256) {
+async function loginUserWithRpc(username, password) {
     if (isOfflineTestMode()) {
         const fallback = await _supabase
             .from('users')
             .select('id, username, points')
             .eq('username', username)
-            .eq('password', passwordSha256)
+            .eq('password', await hashPassword(password))
             .single();
 
         if (fallback.error || !fallback.data) return fallback;
@@ -740,22 +801,23 @@ async function loginUserWithRpc(username, passwordSha256) {
         };
     }
 
-    const { data, error } = await _supabase.rpc('login_user', {
+    const { data, error } = await _supabaseRaw.rpc('omg_password_login', {
         p_username: username,
-        p_password_sha256: passwordSha256
+        p_password: password
     });
-
+    if (data && data.auth_error) return { data: null, error: { code: data.code, message: data.auth_error } };
+    if (!error && data && data.session_token) localStorage.setItem('omg_member_session', data.session_token);
     return { data: unwrapRpcRow(data), error };
 }
 
-async function registerUserWithRpc(username, passwordSha256) {
+async function registerUserWithRpc(username, password) {
     if (isOfflineTestMode()) {
-        return _supabase.from('users').insert([{ username, password: passwordSha256, points: 0 }]);
+        return _supabase.from('users').insert([{ username, password: await hashPassword(password), points: 0 }]);
     }
 
-    const { data, error } = await _supabase.rpc('register_user', {
+    const { data, error } = await _supabaseRaw.rpc('omg_password_register', {
         p_username: username,
-        p_password_sha256: passwordSha256
+        p_password: password
     });
 
     return { data: unwrapRpcRow(data), error };

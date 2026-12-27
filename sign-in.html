@@ -387,7 +387,7 @@
     </div>
 
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-    <script src="db.js?v=20260801-ban-login-flow-3"></script>
+    <script src="db.js?v=20261227-passwords-1"></script>
     <script>
         /* getLang
         用途：读取当前页面语言；如果 localStorage 还没有记录，就默认写入中文。
@@ -453,16 +453,6 @@
             }
         }
 
-        /* s256
-        用途：对字符串进行 SHA-256 加密。
-        原理：利用浏览器的 crypto.subtle.digest API，将明文密码转化为不可逆的哈希字符串，提高数据库安全性。
-        */
-        async function s256(str) {
-            const buf = new TextEncoder().encode(str);
-            const hash = await crypto.subtle.digest('SHA-256', buf);
-            return Array.from(new Uint8Array(hash)).map(b => b.toString(16).padStart(2, '0')).join('');
-        }
-
         function unwrapCompatRpcRow(data) {
             if (Array.isArray(data)) return data[0] || null;
             return data || null;
@@ -487,26 +477,18 @@
             }
         }
 
-        async function loginUserCompat(username, passwordSha256) {
+        async function loginUserCompat(username, password) {
             if (typeof loginUserWithRpc === 'function') {
-                return loginUserWithRpc(username, passwordSha256);
+                return loginUserWithRpc(username, password);
             }
-            const { data, error } = await _supabase.rpc('login_user', {
-                p_username: username,
-                p_password_sha256: passwordSha256
-            });
-            return { data: unwrapCompatRpcRow(data), error };
+            return { data: null, error: { message: '登录组件未加载，请刷新页面。' } };
         }
 
-        async function registerUserCompat(username, passwordSha256) {
+        async function registerUserCompat(username, password) {
             if (typeof registerUserWithRpc === 'function') {
-                return registerUserWithRpc(username, passwordSha256);
+                return registerUserWithRpc(username, password);
             }
-            const { data, error } = await _supabase.rpc('register_user', {
-                p_username: username,
-                p_password_sha256: passwordSha256
-            });
-            return { data: unwrapCompatRpcRow(data), error };
+            return { data: null, error: { message: '登录组件未加载，请刷新页面。' } };
         }
 
         /* isMissingRpcError
@@ -548,7 +530,7 @@
         async function handleAuth() {
             if (window.requireLocalDataConsent && !window.requireLocalDataConsent()) return;
             const user = document.getElementById('u').value.trim();
-            const pass = document.getElementById('p').value.trim();
+            const pass = document.getElementById('p').value;
             const pwdError = document.getElementById('pwd-error');
             const lang = getLang();
             appendSignInTrace('handle_auth:start', { user, isReg });
@@ -573,8 +555,7 @@
                 showCaptchaUI();
             } else {
                 // 登录模式：先查数据库确认密码是否正确
-                const hp = await s256(pass);
-                const { data, error } = await loginUserCompat(user, hp);
+                const { data, error } = await loginUserCompat(user, pass);
                 appendSignInTrace('handle_auth:login_rpc_result', {
                     user,
                     hasData: Boolean(data),
@@ -585,7 +566,7 @@
                     appendSignInTrace('handle_auth:show_captcha', { user });
                     showCaptchaUI();
                 } else {
-                    alert(lang === 'zh' ? "❌ 账号或密码不对哦" : "❌ Incorrect username or password");
+                    alert(error ? error.message : (lang === 'zh' ? "❌ 账号或密码不对哦" : "❌ Incorrect username or password"));
                 }
             }
         }
@@ -1062,8 +1043,7 @@
             });
 
             if (pendingAuthData.action === 'reg') {
-                const hp = await s256(pendingAuthData.pass);
-                const { error } = await registerUserCompat(pendingAuthData.user, hp);
+                const { error } = await registerUserCompat(pendingAuthData.user, pendingAuthData.pass);
 
                 if (error) {
                     alert(lang === 'zh' ? "注册失败：名字可能被占用了" : "Failed: Username might be taken");
@@ -1075,7 +1055,7 @@
                 }
             } else if (pendingAuthData.action === 'login') {
                 const data = pendingAuthData.data;
-                const reward = Number(data.login_reward || 5);
+                const reward = Number(data.login_reward ?? 0);
                 const currentPoints = Number(data.points || 0);
                 appendSignInTrace('execute_final_auth:login', {
                     username: data.username,

@@ -25,7 +25,7 @@
     <title>积分商城 Store • omg-by-Clark</title>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/js-yaml/4.1.0/js-yaml.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-    <script src="db.js"></script>
+    <script src="db.js?v=20261227-passwords-1"></script>
 
     <style>
         :root {
@@ -219,7 +219,7 @@
             const currentUser = localStorage.getItem('username');
             if (!currentUser) return pointsEl.innerText = '未登录';
             try {
-                const { data, error } = await _supabase.from('users').select('points').eq('username', currentUser).single();
+                const { data, error } = await fetchCurrentUserProfile();
                 if (error) throw error;
                 pointsEl.innerText = data ? data.points : 0;
             } catch (err) { pointsEl.innerText = 'Err'; }
@@ -262,47 +262,20 @@
             if (!currentUser) return alert("请先登录！");
 
             // 1. 获取最新积分和背包状态
-            const { data: user, error: fetchErr } = await _supabase
-                .from('users')
-                .select('points, inventory')
-                .eq('username', currentUser)
-                .single();
+            const { data: user, error: fetchErr } = await fetchCurrentUserProfile();
 
             if (fetchErr) return alert("获取用户信息失败");
             if (user.points < price) return alert("积分不足！");
 
             if (confirm(`确认花费 ${price} 积分兑换 [${itemName}] 吗？有效期 24 小时。`)) {
-                let inventory = user.inventory || {}; // 注意：现在 inventory 是对象格式
-                const now = new Date();
-                const idStr = id.toString();
-
-                // 2. 计算过期时间
-                let expireAt;
-                // 如果是 1xx 系列（租用），且当前已存在且未过期，则在旧时间基础上累加
-                if (idStr.startsWith('1')) {
-                    const oldExpire = inventory[idStr] ? new Date(inventory[idStr]) : null;
-                    const baseTime = (oldExpire && oldExpire > now) ? oldExpire : now;
-                    expireAt = new Date(baseTime.getTime() + 24 * 60 * 60 * 1000);
-                    inventory[idStr] = expireAt.toISOString(); // 存储 ISO 格式时间戳
-                } else {
-                    // 非 1xx 系列（比如补签卡）可以走旧逻辑，或者存数量
-                    inventory[idStr] = (inventory[idStr] || 0) + 1;
-                }
-
-                // 3. 更新数据库
-                const { error: updateErr } = await _supabase
-                    .from('users')
-                    .update({
-                        points: user.points - price,
-                        inventory: inventory
-                    })
-                    .eq('username', currentUser);
+                // 价格、扣分和有效期由服务器决定，不能信任按钮传入的 price。
+                const { data: purchase, error: updateErr } = await _supabase.rpc('omg_purchase_item', { p_item_id: id });
 
                 if (updateErr) {
                     alert("兑换失败：" + updateErr.message);
                 } else {
-                    document.getElementById('my-points').innerText = user.points - price;
-                    alert("🎉 兑换成功！特效有效期至：" + expireAt.toLocaleString());
+                    document.getElementById('my-points').innerText = purchase.points;
+                    alert("🎉 兑换成功！特效有效期至：" + new Date(purchase.expires_at).toLocaleString());
                 }
             }
         }

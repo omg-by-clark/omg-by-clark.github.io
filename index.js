@@ -816,8 +816,8 @@ async function init() {
         authBtn.setAttribute('data-zh', '🚪 退出登录');
         authBtn.setAttribute('data-en', '🚪 Sign Out');
         authBtn.href = "javascript:void(0)"; // 阻止默认的页面跳转
-        authBtn.onclick = function () {
-            localStorage.removeItem('username'); // 核心：清理本地的用户名凭证
+        authBtn.onclick = async function () {
+            await signOutUser();
             alert(localStorage.getItem('lang') === 'zh' ? '已成功退出登录！' : 'Successfully signed out!');
             window.location.reload(); // 刷新页面以恢复未登录状态
         };

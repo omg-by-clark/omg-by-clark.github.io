@@ -87,20 +87,14 @@ function hidePasswordGate() {
     setAuthError('');
     setAuthStatus('');
 }
-async function hashPasswordCompat(password) {
-    if (typeof hashPassword === 'function') return hashPassword(password);
-    const buf = new TextEncoder().encode(password);
-    const digest = await crypto.subtle.digest('SHA-256', buf);
-    return Array.from(new Uint8Array(digest)).map(item => item.toString(16).padStart(2, '0')).join('');
-}
 async function fetchAdminGateStatus(username) {
     if (!username) return { isAdmin: false, error: null };
     const { data, error } = await _supabase.rpc('get_admin_gate_status', { p_username: username });
     return { isAdmin: bool(data, ['is_admin', 'allowed', 'value']), error };
 }
 async function startAdminSession(username, password) {
-    const passwordSha256 = await hashPasswordCompat(password);
-    const { data, error } = await _supabase.rpc('start_admin_session', { p_username: username, p_password_sha256: passwordSha256 });
+    const { data, error } = await _supabase.rpc('omg_password_admin_session', { p_username: username, p_password: password });
+    if (data && data.auth_error) return { session: null, error: { message: data.auth_error } };
     const info = row(data);
     if (!info || !info.session_token) return { session: null, error };
     return { session: { username: info.username || username, sessionToken: String(info.session_token), expiresAt: info.expires_at || '' }, error: null };

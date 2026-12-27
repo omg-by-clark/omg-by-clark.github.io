@@ -329,7 +329,7 @@
     </div>
 
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-    <script src="db.js?v=20260729-ban-hotfix-2"></script>
+    <script src="db.js?v=20261227-passwords-1"></script>
     <script>
         // 初始化变量
         const user = localStorage.getItem('username');
@@ -653,13 +653,7 @@
                 }
 
                 // 发帖，并取回数据库生成的 id，后续图片文件名会使用这个 id。
-                const { data: postData, error: postErr } = await _supabase.from('posts').insert([{
-                    nickname: user,
-                    title: title,
-                    content: content,
-                    likes: 0,
-                    keywords: selectedKws
-                }]).select('id').single();
+                const { data: postData, error: postErr } = await createPostWithRpc(title, content, selectedKws);
 
                 if (postErr) throw postErr;
 
@@ -678,12 +672,8 @@
                     }
                 }
 
-                // 自动加 10 分
-                const { data: userData } = await _supabase.from('users').select('points').eq('username', user).single();
-                const newPts = (userData ? userData.points : 0) + 10;
-
-                await _supabase.from('users').update({ points: newPts }).eq('username', user);
-                localStorage.setItem('userPoints', newPts);
+                // 发帖和奖励在数据库内一次完成，前端不再写积分。
+                if (postData.user_points !== undefined) localStorage.setItem('userPoints', String(postData.user_points));
 
                 alert((lang === 'zh' ? "发布成功！积分+10" : "Success! Points +10") + photoWarning);
                 window.location.href = 'index.html';

@@ -188,9 +188,8 @@ async function loadPostDetails() {
         const { data: post, error } = await _supabase.from('posts').select('*').eq('id', postId).single();
         if (error) throw error;
 
-        // 新增：阅读量 +1 逻辑
-        const newReads = (post.reads || 0) + 1;
-        await _supabase.from('posts').update({ reads: newReads }).eq('id', postId);
+        // 数据库原子递增；访问者不能指定任意阅读量或修改帖子其他字段。
+        if (!isOfflineTestMode()) await _supabase.rpc('omg_record_read', { p_post_id: postId });
 
         // 核心逻辑：拿到帖子数据后，立刻将作者名字存入全局变量
         currentPostAuthor = post.nickname;
@@ -573,7 +572,9 @@ async function deletePost() {
         if (photoErr) console.warn("图片删除失败或不存在：", photoErr);
 
         // 请求 Supabase 删除对应的这行数据
-        const { error } = await _supabase.from('posts').delete().eq('id', postId);
+        const { error } = isOfflineTestMode()
+            ? await _supabase.from('posts').delete().eq('id', postId)
+            : await _supabase.rpc('omg_delete_post', { p_post_id: postId });
 
         if (error) throw error;
 

@@ -1,0 +1,5 @@
+{
+  "private": true,
+  "scripts": {"test": "node --test tests/security.test.cjs tests/passwords.test.cjs"},
+  "devDependencies": {"@electric-sql/pglite": "0.3.14"}
+}

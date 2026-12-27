@@ -112,6 +112,13 @@ window.omgVote = (function () {
         voteLocks.add(lockKey);
 
         try {
+            if (!isOfflineTestMode()) {
+                const { data, error } = await _supabase.rpc('omg_vote', { p_post_id: postId, p_action: type });
+                if (error) throw error;
+                const result = unwrapRpcRow(data);
+                saveLocalVoteState(postId, result.vote_state);
+                return { postId, likes: Number(result.likes), dislike: Number(result.dislike), ...getLocalVoteState(postId) };
+            }
             const freshCounts = await fetchPostVoteCounts(postId);
             const result = calculateVote(postId, type, freshCounts);
             const { error } = await _supabase
