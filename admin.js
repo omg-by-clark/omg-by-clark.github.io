@@ -36,15 +36,6 @@ function isMissingRpcError(error) {
     const message = String(error.message || '');
     return error.code === 'PGRST202' || message.includes('Could not find') || message.includes('not found');
 }
-function toast(message, tone = 'success') {
-    const region = document.getElementById('toast-region');
-    const item = document.createElement('div');
-    item.className = `toast ${tone}`;
-    item.textContent = message;
-    region.appendChild(item);
-    setTimeout(() => { item.style.opacity = '0'; item.style.transform = 'translateY(8px)'; }, 2600);
-    setTimeout(() => item.remove(), 3000);
-}
 function applyStaticI18n() {
     document.querySelectorAll('[data-zh]').forEach(el => { el.innerText = lang() === 'zh' ? el.getAttribute('data-zh') : el.getAttribute('data-en'); });
     document.querySelectorAll('[data-zh-ph]').forEach(el => { el.placeholder = lang() === 'zh' ? el.getAttribute('data-zh-ph') : el.getAttribute('data-en-ph'); });
@@ -125,7 +116,7 @@ function isSessionError(error) {
 function handleSessionLoss() {
     clearAdminSession();
     showPasswordGate(zh('管理员会话已失效，请重新输入密码。', 'The admin session expired. Please enter your password again.'), true);
-    toast(zh('管理员会话已失效，请重新输入密码。', 'The admin session expired. Please enter your password again.'), 'error');
+    window.alert(zh('管理员会话已失效，请重新输入密码。', 'The admin session expired. Please enter your password again.'));
 }
 async function adminRpc(name, payload = {}) {
     const session = state.adminSession || readAdminSession();
@@ -247,8 +238,8 @@ async function loadDashboard(showNotice = false) {
             collection.render();
         });
         updateSummary();
-        if (failed) toast(zh('有个列表没读出来，点刷新再试试。', 'A list failed to load. Try refreshing.'), 'error');
-        else if (showNotice) toast(zh('刷新好了。', 'Refreshed.'), 'info');
+        if (failed) window.alert(zh('有个列表没读出来，点刷新再试试。', 'A list failed to load. Try refreshing.'));
+        else if (showNotice) window.alert(zh('刷新好了。', 'Refreshed.'));
     })().finally(() => {
         refresh.disabled = false;
         dashboardRequest = null;
@@ -284,7 +275,7 @@ function showModal(config) {
             if (result !== false) closeModal();
         } catch (error) {
             console.error(error);
-            toast(error && error.message ? error.message : zh('操作失败，请稍后再试。', 'The operation failed. Please try again later.'), 'error');
+            window.alert(error && error.message ? error.message : zh('操作失败，请稍后再试。', 'The operation failed. Please try again later.'));
         } finally {
             confirmBtn.disabled = false;
             cancelBtn.disabled = false;
@@ -304,7 +295,7 @@ function deletePost(postId) {
         if (result.error) throw result.error;
         try { await _supabase.storage.from('photos').remove([`${post.id}.webp`]); } catch {}
         state.posts = state.posts.filter(item => String(item.id) !== String(post.id));
-        renderPosts(); updateSummary(); toast(zh('帖子已删除。', 'Post deleted.')); return true;
+        renderPosts(); updateSummary(); window.alert(zh('帖子已删除。', 'Post deleted.')); return true;
     });
 }
 function flagPost(postId) {
@@ -316,7 +307,7 @@ function flagPost(postId) {
         if (result.error) throw result.error;
         const changed = row(result.data);
         post.keywords = Array.isArray(changed && changed.keywords) ? changed.keywords : [...new Set([...(Array.isArray(post.keywords) ? post.keywords : []), SUSPECTED_REPOST_TAG])];
-        renderPosts(); toast(zh('已追加疑似搬运标签。', 'The suspected repost tag was added.')); return true;
+        renderPosts(); window.alert(zh('已追加疑似搬运标签。', 'The suspected repost tag was added.')); return true;
     });
 }
 function deleteUser(userId) {
@@ -331,7 +322,7 @@ function deleteUser(userId) {
         if (localStorage.getItem('username') === user.username) {
             localStorage.removeItem('username'); localStorage.removeItem('userPoints'); clearAdminSession(); window.location.replace('index.html'); return true;
         }
-        toast(zh('用户已删除。', 'User deleted.')); return true;
+        window.alert(zh('用户已删除。', 'User deleted.')); return true;
     });
 }
 function banUser(userId) {
@@ -354,7 +345,7 @@ function banUser(userId) {
             if (!permanent) {
                 const value = Number(document.getElementById('ban-duration-value').value);
                 const unit = document.getElementById('ban-duration-unit').value;
-                if (!Number.isFinite(value) || value <= 0) { toast(zh('请输入大于 0 的封禁时长。', 'Enter a ban duration greater than 0.'), 'error'); return false; }
+                if (!Number.isFinite(value) || value <= 0) { window.alert(zh('请输入大于 0 的封禁时长。', 'Enter a ban duration greater than 0.')); return false; }
                 durationHours = unit === 'days' ? value * 24 : value;
             }
             const banInfo = { banned_at_utc: new Date().toISOString(), duration_hours: permanent ? null : durationHours, permanent };
@@ -363,7 +354,7 @@ function banUser(userId) {
             if (result.sessionInvalid) { handleSessionLoss(); return false; }
             if (result.error) throw result.error;
             const changed = row(result.data); user.ban_info = changed && changed.ban_info ? changed.ban_info : banInfo;
-            renderUsers(); toast(zh('封禁信息已更新。', 'Ban info updated.')); return true;
+            renderUsers(); window.alert(zh('封禁信息已更新。', 'Ban info updated.')); return true;
         }
     });
 }
@@ -378,14 +369,14 @@ function deductPoints(userId) {
         onMount: () => { const input = document.getElementById('deduct-points-value'); input.focus(); input.select(); },
         onConfirm: async () => {
             const amount = Number(document.getElementById('deduct-points-value').value);
-            if (!Number.isInteger(amount) || amount <= 0) { toast(zh('请输入大于 0 的整数积分。', 'Enter a positive whole number of points.'), 'error'); return false; }
+            if (!Number.isInteger(amount) || amount <= 0) { window.alert(zh('请输入大于 0 的整数积分。', 'Enter a positive whole number of points.')); return false; }
             const result = await adminRpc('admin_deduct_user_points', { p_user_id: user.id, p_points_to_deduct: amount });
             if (result.sessionInvalid) { handleSessionLoss(); return false; }
             if (result.error) throw result.error;
             const changed = row(result.data); user.points = Number.isFinite(Number(changed && changed.points)) ? Number(changed.points) : Math.max(0, Number(user.points || 0) - amount);
             renderUsers();
             if (localStorage.getItem('username') === user.username) localStorage.setItem('userPoints', String(user.points));
-            toast(zh('积分已扣除。', 'Points deducted.')); return true;
+            window.alert(zh('积分已扣除。', 'Points deducted.')); return true;
         }
     });
 }
@@ -402,9 +393,9 @@ function renameUser(userId) {
         onConfirm: async () => {
             const newName = document.getElementById('rename-user-value').value.trim();
             const oldName = user.username;
-            if (!newName) { toast(zh('请输入新的用户名。', 'Enter a new username.'), 'error'); return false; }
-            if (newName === oldName) { toast(zh('新用户名和旧用户名相同。', 'The new username matches the current one.'), 'error'); return false; }
-            if (state.users.some(other => other.username === newName && String(other.id) !== String(user.id))) { toast(zh('这个用户名已经被占用了。', 'That username is already taken.'), 'error'); return false; }
+            if (!newName) { window.alert(zh('请输入新的用户名。', 'Enter a new username.')); return false; }
+            if (newName === oldName) { window.alert(zh('新用户名和旧用户名相同。', 'The new username matches the current one.')); return false; }
+            if (state.users.some(other => other.username === newName && String(other.id) !== String(user.id))) { window.alert(zh('这个用户名已经被占用了。', 'That username is already taken.')); return false; }
             const result = await adminRpc('admin_rename_user', { p_user_id: user.id, p_new_username: newName });
             if (result.sessionInvalid) { handleSessionLoss(); return false; }
             if (result.error) throw result.error;
@@ -415,7 +406,7 @@ function renameUser(userId) {
                 state.adminUsername = newName;
                 renderPosts(); renderUsers(); updateSummary(); clearAdminSession(); handleSessionLoss(); return true;
             }
-            renderPosts(); renderUsers(); updateSummary(); toast(zh('用户名已更新。', 'Username updated.')); return true;
+            renderPosts(); renderUsers(); updateSummary(); window.alert(zh('用户名已更新。', 'Username updated.')); return true;
         }
     });
 }
@@ -439,7 +430,7 @@ async function submitAdminPassword() {
         const { session, error } = await startAdminSession(state.adminUsername, input.value);
         if (error) { console.error(error); setAuthError(error.message || zh('操作失败，请稍后再试。', 'The operation failed. Please try again later.')); return; }
         if (!session) { setAuthError(zh('密码不对，或者当前账号不再是管理员。', 'The password is incorrect, or this account is no longer an admin.')); return; }
-        saveAdminSession(session); hidePasswordGate(); document.getElementById('admin-main').hidden = false; toast(zh('管理员验证通过。', 'Admin verification passed.')); await loadDashboard(false);
+        saveAdminSession(session); hidePasswordGate(); document.getElementById('admin-main').hidden = false; window.alert(zh('管理员验证通过。', 'Admin verification passed.')); await loadDashboard(false);
     } finally {
         button.disabled = false; setAuthStatus('');
     }
@@ -479,11 +470,11 @@ async function initAdminPage() {
     if (gate.error) {
         console.error(gate.error);
         clearAdminSession();
-        toast(zh('无法确认管理员身份，正在返回首页。', 'Unable to verify admin access. Redirecting home.'), 'error');
-        setTimeout(() => window.location.replace('index.html'), 120);
+        window.alert(zh('无法确认管理员身份，正在返回首页。', 'Unable to verify admin access. Redirecting home.'));
+        window.location.replace('index.html');
         return;
     }
-    if (!gate.isAdmin) { clearAdminSession(); toast(zh('你不是管理员，正在返回首页。', 'You are not an admin. Redirecting home.'), 'error'); setTimeout(() => window.location.replace('index.html'), 120); return; }
+    if (!gate.isAdmin) { clearAdminSession(); window.alert(zh('你不是管理员，正在返回首页。', 'You are not an admin. Redirecting home.')); window.location.replace('index.html'); return; }
     const session = readAdminSession();
     if (session && session.username === state.adminUsername) {
         const verified = await verifyAdminSession(session);

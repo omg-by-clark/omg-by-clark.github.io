@@ -138,11 +138,6 @@ body.dark .name-marker-admin { --marker-ink: rgba(177, 134, 255, .32); }
 .switch-row { display: flex; justify-content: space-between; gap: 16px; align-items: center; margin-bottom: 16px; }
 .switch-title { font-weight: 600; }
 .switch-row input { width: 20px; height: 20px; margin: 0; accent-color: var(--brand); }
-.toast-region { position: fixed; right: 16px; bottom: 16px; z-index: 110; display: flex; flex-direction: column; gap: 8px; pointer-events: none; }
-.toast { max-width: min(360px, calc(100vw - 32px)); padding: 10px 14px; border: 1px solid currentColor; border-radius: 8px; background: var(--card-solid); font-size: .9rem; }
-.toast.success { color: var(--success); }
-.toast.error { color: var(--danger); }
-.toast.info { color: var(--info); }
 @media (max-width: 900px) {
     .user-row { align-items: flex-start; flex-direction: column; gap: 10px; }
 }
@@ -160,7 +155,6 @@ body.dark .name-marker-admin { --marker-ink: rgba(177, 134, 255, .32); }
     .post-row .card-main { flex-basis: 100%; }
     .card-actions { max-width: 100%; }
     .card-actions button { min-height: 36px; padding: 7px 10px; }
-    .toast-region { bottom: calc(72px + env(safe-area-inset-bottom)); }
 }
 
 /* 与首页相同的等级及管理员徽章，保留徽章渐变。 */
