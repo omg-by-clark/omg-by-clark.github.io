@@ -1,7 +1,21 @@
 ﻿
 const SUSPECTED_REPOST_TAG = '#疑似搬运 Suspected Repost';
 const ADMIN_SESSION_STORAGE_KEY = 'omg_admin_session_v1';
-const state = { posts: [], users: [], adminUsername: '', adminSession: null };
+const state = { posts: [], users: [], postsLoaded: false, usersLoaded: false, adminUsername: '', adminSession: null, activePanel: 'posts' };
+let dashboardRequest = null;
+
+function selectAdminPanel(name, focus = false) {
+    if (name !== 'posts' && name !== 'users') return;
+    state.activePanel = name;
+    for (const panel of ['posts', 'users']) {
+        const button = document.getElementById(`tab-${panel}`);
+        const selected = panel === name;
+        button.setAttribute('aria-selected', String(selected));
+        button.tabIndex = selected ? 0 : -1;
+        document.getElementById(panel === 'posts' ? 'post-management' : 'user-management').hidden = !selected;
+        if (selected && focus) button.focus();
+    }
+}
 
 function lang() { return localStorage.getItem('lang') || 'zh'; }
 function zh(cn, en) { return lang() === 'zh' ? cn : en; }
@@ -52,8 +66,8 @@ function clearAdminSession() {
     sessionStorage.removeItem(ADMIN_SESSION_STORAGE_KEY);
 }
 function updateSummary() {
-    document.getElementById('summary-posts').textContent = String(state.posts.length || 0);
-    document.getElementById('summary-users').textContent = String(state.users.length || 0);
+    document.getElementById('summary-posts').textContent = state.postsLoaded ? String(state.posts.length) : '-';
+    document.getElementById('summary-users').textContent = state.usersLoaded ? String(state.users.length) : '-';
     document.getElementById('summary-admin').textContent = state.adminUsername || '-';
 }
 function setAuthCopy(text, isError = false) {
@@ -67,15 +81,15 @@ function showCheckingGate() {
     document.getElementById('auth-gate').classList.add('visible');
     document.getElementById('auth-form').hidden = true;
     document.getElementById('admin-main').hidden = true;
-    setAuthCopy(zh('正在检查数据库里的管理员身份。', 'Checking your admin flag in the database.'));
-    setAuthStatus(zh('正在检查数据库里的管理员身份。', 'Checking your admin flag in the database.'));
+    setAuthCopy(zh('查一下身份…', 'Checking access...'));
+    setAuthStatus('');
     setAuthError('');
 }
 function showPasswordGate(message = '', isError = false) {
     document.getElementById('auth-gate').classList.add('visible');
     document.getElementById('auth-form').hidden = false;
     document.getElementById('admin-main').hidden = true;
-    setAuthCopy(message || zh('已确认你是管理员，请再输入一次密码。', 'You are an admin. Enter your password again to continue.'), isError);
+    setAuthCopy(message || zh('再输一次密码，确认是你本人。', 'One more password check, please.'), isError);
     setAuthStatus('');
     setAuthError('');
     document.getElementById('admin-password').value = '';
@@ -125,11 +139,6 @@ function formatUtc(isoString) {
     if (Number.isNaN(date.getTime())) return String(isoString);
     return date.toISOString().replace('T', ' ').replace('.000Z', ' UTC').replace('Z', ' UTC');
 }
-function formatPreview(content) {
-    const text = String(content || '').replace(/\s+/g, ' ').trim();
-    if (!text) return zh('这篇帖子没有正文。', 'This post has no body content.');
-    return text.length > 120 ? `${text.slice(0, 120)}...` : text;
-}
 function parseBanInfo(raw) {
     if (!raw || typeof raw !== 'object') return { active: false, permanent: false, bannedAtUtc: '', expiresAtUtc: '' };
     const bannedAtUtc = raw.banned_at_utc || raw.banned_at || raw.started_at_utc || '';
@@ -149,39 +158,24 @@ function renderUserStatus(user) {
 function renderBanMeta(user) {
     const ban = parseBanInfo(user.ban_info);
     if (!ban.bannedAtUtc) return esc(zh('暂无封禁记录', 'No ban record'));
-    if (ban.permanent) return `${esc(zh('最近一次封禁', 'Latest ban'))}: ${esc(formatUtc(ban.bannedAtUtc))} · ${esc(zh('永久封禁', 'Permanent ban'))}`;
+    if (ban.permanent) return `${esc(formatUtc(ban.bannedAtUtc))} / ${esc(zh('永久封禁', 'Permanent ban'))}`;
     if (ban.expiresAtUtc) return `${esc(zh('最近一次封禁', 'Latest ban'))}: ${esc(formatUtc(ban.bannedAtUtc))} → ${esc(formatUtc(ban.expiresAtUtc))}`;
     return `${esc(zh('最近一次封禁', 'Latest ban'))}: ${esc(formatUtc(ban.bannedAtUtc))}`;
 }
 function renderPosts() {
     const grid = document.getElementById('post-grid');
-    if (!state.posts.length) { grid.innerHTML = `<div class="empty-card">${esc(zh('还没有帖子。', 'No posts yet.'))}</div>`; return; }
+    if (!state.posts.length) { grid.innerHTML = `<div class="empty-card">${esc(zh('还没有帖子，先歇会儿。', 'No posts yet. Take a breather.'))}</div>`; return; }
     grid.innerHTML = state.posts.map(post => {
         const keywords = Array.isArray(post.keywords) ? post.keywords : [];
         const isFlagged = keywords.includes(SUSPECTED_REPOST_TAG);
-        const moderatorBadge = typeof getModeratorBadgeHTML === 'function' ? getModeratorBadgeHTML(post.nickname) : '';
-        const tags = keywords.length
-            ? keywords.map(keyword => `<span class="${keyword === SUSPECTED_REPOST_TAG ? 'tag-chip repost' : 'tag-chip'}">${esc(keyword)}</span>`).join('')
-            : `<span class="soft-note">${esc(zh('暂无标签', 'No tags yet'))}</span>`;
         return `
-            <article class="admin-card">
+            <article class="admin-card post-row">
                 <div class="card-main">
-                    <div class="card-title-row">
-                        <h3 class="card-title">${esc(post.title || '(Untitled)')}</h3>
-                        ${isFlagged ? `<span class="status-chip active-ban">${esc(zh('已标记', 'Already Flagged'))}</span>` : ''}
-                    </div>
-                    <p class="card-subtitle">${esc(formatPreview(post.content))}</p>
-                    <div class="meta-grid">
-                        <div class="meta-item"><span class="meta-label">${esc(zh('作者', 'Author'))}</span><span class="meta-value">${esc(post.nickname || '-')} ${moderatorBadge}</span></div>
-                        <div class="meta-item"><span class="meta-label">${esc(zh('发布时间', 'Created'))}</span><span class="meta-value">${esc(formatUtc(post.created_at))}</span></div>
-                        <div class="meta-item"><span class="meta-label">${esc(zh('互动数据', 'Stats'))}</span><span class="meta-value">👍 ${Number(post.likes || 0)} / 👎 ${Number(post.dislike || 0)} / 👀 ${Number(post.reads || 0)}</span></div>
-                        <div class="meta-item"><span class="meta-label">${esc(zh('标签', 'Tags'))}</span><div class="tag-list">${tags}</div></div>
-                    </div>
-                    <div class="card-meta">ID: ${esc(String(post.id))}</div>
+                    <h3 class="card-title"><a class="post-title-link" href="content.html?id=${encodeURIComponent(String(post.id))}">${esc(post.title || zh('无题', 'Untitled'))}</a></h3>
                 </div>
                 <div class="card-actions">
-                    <button class="btn-danger" type="button" data-action="delete-post" data-post-id="${esc(String(post.id))}">${esc(zh('删除帖子', 'Delete Post'))}</button>
-                    <button class="btn-warning" type="button" data-action="flag-post" data-post-id="${esc(String(post.id))}" ${isFlagged ? 'disabled' : ''}>${esc(isFlagged ? zh('已标记', 'Already Flagged') : zh('标记疑似搬运', 'Flag as Repost'))}</button>
+                    <button class="btn-danger" type="button" data-action="delete-post" data-post-id="${esc(String(post.id))}">${esc(zh('删除', 'Delete'))}</button>
+                    <button class="btn-warning" type="button" data-action="flag-post" data-post-id="${esc(String(post.id))}" ${isFlagged ? 'disabled' : ''}>${esc(isFlagged ? zh('已标记', 'Flagged') : zh('疑似搬运', 'Flag repost'))}</button>
                 </div>
             </article>`;
     }).join('');
@@ -193,56 +187,70 @@ function renderUsers() {
         const level = typeof getLevelInfo === 'function' ? getLevelInfo(Number(user.points || 0)) : { name: '-', class: '' };
         const moderatorBadge = typeof getModeratorBadgeHTML === 'function' ? getModeratorBadgeHTML(user.username) : '';
         return `
-            <article class="admin-card">
+            <article class="admin-card user-row">
                 <div class="card-main">
                     <div class="card-title-row">
-                        <h3 class="card-title">${esc(user.username || '-')} ${moderatorBadge}</h3>
+                        <h3 class="card-title">${esc(user.username || '-')}</h3>
+                        <span class="lv-badge ${esc(level.class)}">${esc(level.name)}</span>${moderatorBadge}
                         ${renderUserStatus(user)}
                     </div>
-                    <div class="meta-grid">
-                        <div class="meta-item"><span class="meta-label">${esc(zh('积分', 'Points'))}</span><span class="meta-value">${Number(user.points || 0)}</span></div>
-                        <div class="meta-item"><span class="meta-label">${esc(zh('等级', 'Level'))}</span><span class="meta-value"><span class="lv-badge ${esc(level.class)}">${esc(level.name)}</span></span></div>
-                        <div class="meta-item"><span class="meta-label">${esc(zh('状态', 'Status'))}</span><div class="status-list">${renderUserStatus(user)}</div></div>
-                        <div class="meta-item"><span class="meta-label">${esc(zh('封禁信息', 'Ban Info'))}</span><span class="meta-value">${renderBanMeta(user)}</span></div>
+                    <div class="card-meta">
+                        <span>ID: ${esc(String(user.id))}</span>
+                        <span>${esc(zh('积分', 'Points'))} ${Number(user.points || 0)}</span>
+                        ${user.ban_info && parseBanInfo(user.ban_info).bannedAtUtc ? `<span>${renderBanMeta(user)}</span>` : ''}
                     </div>
-                    <div class="card-meta">ID: ${esc(String(user.id))} · is_admin: ${user.is_admin ? 'true' : 'false'}</div>
                 </div>
                 <div class="card-actions">
-                    <button class="btn-danger" type="button" data-action="delete-user" data-user-id="${esc(String(user.id))}">${esc(zh('删除用户', 'Delete User'))}</button>
-                    <button class="btn-warning" type="button" data-action="ban-user" data-user-id="${esc(String(user.id))}">${esc(zh('封禁用户', 'Ban User'))}</button>
-                    <button class="btn-soft" type="button" data-action="deduct-points" data-user-id="${esc(String(user.id))}">${esc(zh('扣除积分', 'Deduct Points'))}</button>
-                    <button class="btn-common" type="button" data-action="rename-user" data-user-id="${esc(String(user.id))}">${esc(zh('修改名称', 'Rename User'))}</button>
+                    <button class="btn-danger" type="button" data-action="delete-user" data-user-id="${esc(String(user.id))}">${esc(zh('删除', 'Delete'))}</button>
+                    <button class="btn-warning" type="button" data-action="ban-user" data-user-id="${esc(String(user.id))}">${esc(zh('封禁', 'Ban'))}</button>
+                    <button class="btn-soft" type="button" data-action="deduct-points" data-user-id="${esc(String(user.id))}">${esc(zh('扣分', 'Deduct'))}</button>
+                    <button class="btn-soft" type="button" data-action="rename-user" data-user-id="${esc(String(user.id))}">${esc(zh('改名', 'Rename'))}</button>
                 </div>
             </article>`;
     }).join('');
 }
 async function loadDashboard(showNotice = false) {
-    document.getElementById('post-grid').innerHTML = `<div class="loading-card">${esc(zh('正在加载帖子…', 'Loading posts...'))}</div>`;
-    document.getElementById('user-grid').innerHTML = `<div class="loading-card">${esc(zh('正在加载用户…', 'Loading users...'))}</div>`;
-    let [postsRes, usersRes] = await Promise.all([adminRpc('admin_list_posts'), adminRpc('admin_list_users')]);
-    if (postsRes.sessionInvalid || usersRes.sessionInvalid) { handleSessionLoss(); return; }
-
-    if (postsRes.error && isMissingRpcError(postsRes.error) && typeof fetchAdminPostsWithRpc === 'function') {
-        postsRes = await fetchAdminPostsWithRpc();
+    if (dashboardRequest) return dashboardRequest;
+    const refresh = document.getElementById('btn-refresh');
+    refresh.disabled = true;
+    const collections = [
+        { key: 'posts', rpc: 'admin_list_posts', grid: 'post-grid', render: renderPosts },
+        { key: 'users', rpc: 'admin_list_users', grid: 'user-grid', render: renderUsers }
+    ];
+    for (const collection of collections) {
+        state[`${collection.key}Loaded`] = false;
+        document.getElementById(collection.grid).innerHTML = `<div class="loading-card">${esc(zh('正在查库…', 'Loading...'))}</div>`;
     }
-    if (usersRes.error && isMissingRpcError(usersRes.error) && typeof fetchAdminUsersWithRpc === 'function') {
-        usersRes = await fetchAdminUsersWithRpc();
-    }
-
-    if (postsRes.error || usersRes.error) {
-        const message = String((postsRes.error || usersRes.error).message || zh('操作失败，请稍后再试。', 'The operation failed. Please try again later.'));
-        console.error(postsRes.error || usersRes.error);
-        document.getElementById('post-grid').innerHTML = `<div class="empty-card">${esc(message)}</div>`;
-        document.getElementById('user-grid').innerHTML = `<div class="empty-card">${esc(message)}</div>`;
-        toast(message, 'error');
-        return;
-    }
-    state.posts = Array.isArray(postsRes.data) ? postsRes.data : [];
-    state.users = Array.isArray(usersRes.data) ? usersRes.data : [];
-    renderPosts();
-    renderUsers();
     updateSummary();
-    if (showNotice) toast(zh('管理员数据已刷新。', 'Admin data refreshed.'), 'info');
+    dashboardRequest = (async () => {
+        // 真实管理员会话随每个查询发送，由数据库验证权限；不使用示例数据或无会话的回退入口。
+        const results = await Promise.all(collections.map(collection =>
+            adminRpc(collection.rpc).catch(error => ({ error }))
+        ));
+        if (results.some(result => result.sessionInvalid)) { handleSessionLoss(); return; }
+        let failed = false;
+        collections.forEach((collection, index) => {
+            const result = results[index];
+            if (result.error || !Array.isArray(result.data)) {
+                failed = true;
+                state[collection.key] = [];
+                const message = result.error?.message || zh('数据没读完整，刷新试试。', 'Could not load this list. Try refreshing.');
+                document.getElementById(collection.grid).innerHTML = `<div class="empty-card">${esc(message)}</div>`;
+                console.error(collection.rpc, result.error || message);
+                return;
+            }
+            state[collection.key] = result.data;
+            state[`${collection.key}Loaded`] = true;
+            collection.render();
+        });
+        updateSummary();
+        if (failed) toast(zh('有个列表没读出来，点刷新再试试。', 'A list failed to load. Try refreshing.'), 'error');
+        else if (showNotice) toast(zh('刷新好了。', 'Refreshed.'), 'info');
+    })().finally(() => {
+        refresh.disabled = false;
+        dashboardRequest = null;
+    });
+    return dashboardRequest;
 }
 function getPostById(postId) { return state.posts.find(post => String(post.id) === String(postId)) || null; }
 function getUserById(userId) { return state.users.find(user => String(user.id) === String(userId)) || null; }
@@ -286,7 +294,7 @@ function confirmModal(title, description, confirmClass, onConfirm) {
 function deletePost(postId) {
     const post = getPostById(postId);
     if (!post) return;
-    confirmModal(zh('删除这篇帖子？', 'Delete this post?'), zh('会删除帖子本体和评论，图片仍会尝试在前端顺手清理。', 'This removes the post and its comments. The image will still be cleaned up on the client side when possible.'), 'btn-danger', async () => {
+    confirmModal(zh('删除这篇帖子？', 'Delete this post?'), zh('帖子和评论都会删除，也会尝试清理配图。', 'Deletes this post and its comments, and attempts to remove its image.'), 'btn-danger', async () => {
         const result = await adminRpc('admin_delete_post', { p_post_id: post.id });
         if (result.sessionInvalid) { handleSessionLoss(); return false; }
         if (result.error) throw result.error;
@@ -310,7 +318,7 @@ function flagPost(postId) {
 function deleteUser(userId) {
     const user = getUserById(userId);
     if (!user) return;
-    confirmModal(zh('删除这个用户？', 'Delete this user?'), zh('这会删除 users 表里的用户记录，不会自动清理历史帖子和评论。', 'This deletes the user row from the users table and does not automatically purge old posts or comments.'), 'btn-danger', async () => {
+    confirmModal(zh('删除这个用户？', 'Delete this user?'), zh('账号会删除，旧帖子和评论会留下。', 'Deletes the account. Existing posts and comments stay.'), 'btn-danger', async () => {
         const result = await adminRpc('admin_delete_user', { p_user_id: user.id });
         if (result.sessionInvalid) { handleSessionLoss(); return false; }
         if (result.error) throw result.error;
@@ -327,10 +335,10 @@ function banUser(userId) {
     if (!user) return;
     showModal({
         title: `${zh('封禁用户', 'Ban User')} @${user.username}`,
-        description: zh('封禁信息会写入 ban_info，并统一按 UTC 记录。', 'The ban info is written to ban_info and stored in UTC.'),
+        description: zh('封多久，你说了算。时间按 UTC 记。', 'Choose the duration. Times use UTC.'),
         confirmText: zh('确认封禁', 'Apply Ban'),
         confirmClass: 'btn-danger',
-        bodyHtml: `<div class="switch-row"><div><div class="switch-title">${esc(zh('永久封禁', 'Permanent ban'))}</div><div class="switch-desc">${esc(zh('打开后不再输入持续时间。', 'When enabled, the duration fields disappear.'))}</div></div><label class="switch"><input id="ban-permanent" type="checkbox"><span class="slider"></span></label></div><div id="ban-duration-box"><label class="field-label" for="ban-duration-value">${esc(zh('封禁时长', 'Ban duration'))}</label><div class="form-row"><input class="form-field" id="ban-duration-value" type="number" min="1" step="1" value="1"><select class="form-select" id="ban-duration-unit"><option value="hours">${esc(zh('小时', 'Hours'))}</option><option value="days">${esc(zh('天', 'Days'))}</option></select></div><p class="soft-note">${esc(zh('封禁起始时间会按当前 UTC 时间写入数据库。', 'The ban start time is written to the database using the current UTC time.'))}</p></div>`,
+        bodyHtml: `<div class="switch-row"><div><div class="switch-title">${esc(zh('永久封禁', 'Permanent ban'))}</div><div class="switch-desc">${esc(zh('打开后不再输入持续时间。', 'When enabled, the duration fields disappear.'))}</div></div><label class="switch"><input id="ban-permanent" type="checkbox"><span class="slider"></span></label></div><div id="ban-duration-box"><label class="field-label" for="ban-duration-value">${esc(zh('封禁时长', 'Ban duration'))}</label><div class="form-row"><input class="form-field" id="ban-duration-value" type="number" min="1" step="1" value="1"><select class="form-select" id="ban-duration-unit"><option value="hours">${esc(zh('小时', 'Hours'))}</option><option value="days">${esc(zh('天', 'Days'))}</option></select></div><p class="soft-note">${esc(zh('从现在开始计时。', 'The timer starts now.'))}</p></div>`,
         onMount: () => {
             const toggle = document.getElementById('ban-permanent');
             const box = document.getElementById('ban-duration-box');
@@ -437,7 +445,22 @@ async function submitAdminPassword() {
 function bindEvents() {
     document.addEventListener('click', handleActionClick);
     document.getElementById('btn-refresh').addEventListener('click', () => { if (!document.getElementById('admin-main').hidden) loadDashboard(true); });
-    document.getElementById('btn-jump-users').addEventListener('click', () => { if (!document.getElementById('admin-main').hidden) document.getElementById('user-management').scrollIntoView({ behavior: 'smooth', block: 'start' }); });
+    document.querySelectorAll('[data-panel]').forEach(button => button.addEventListener('click', () => selectAdminPanel(button.dataset.panel)));
+    const navigation = document.querySelector('.admin-nav');
+    const narrowScreen = window.matchMedia('(max-width: 720px)');
+    const syncOrientation = () => navigation.setAttribute('aria-orientation', narrowScreen.matches ? 'horizontal' : 'vertical');
+    syncOrientation();
+    narrowScreen.addEventListener('change', syncOrientation);
+    navigation.addEventListener('keydown', event => {
+        const horizontal = narrowScreen.matches;
+        const previous = horizontal ? 'ArrowLeft' : 'ArrowUp';
+        const next = horizontal ? 'ArrowRight' : 'ArrowDown';
+        if (![previous, next, 'Home', 'End'].includes(event.key)) return;
+        event.preventDefault();
+        const name = event.key === 'Home' ? 'posts' : event.key === 'End' ? 'users' : state.activePanel === 'posts' ? 'users' : 'posts';
+        selectAdminPanel(name, true);
+    });
+    selectAdminPanel(state.activePanel);
     document.getElementById('btn-admin-auth').addEventListener('click', submitAdminPassword);
     document.getElementById('admin-password').addEventListener('keydown', event => { if (event.key === 'Enter') submitAdminPassword(); });
     document.getElementById('modal-overlay').addEventListener('click', event => { if (event.target.id === 'modal-overlay') closeModal(); });
