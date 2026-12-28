@@ -145,14 +145,14 @@ function parseBanInfo(raw) {
     const permanent = Boolean(raw.permanent);
     const hours = raw.duration_hours == null ? null : Number(raw.duration_hours);
     const expiresAtUtc = raw.expires_at_utc || (!permanent && bannedAtUtc && Number.isFinite(hours) ? new Date(new Date(bannedAtUtc).getTime() + hours * 3600000).toISOString() : '');
-    const active = permanent ? Boolean(bannedAtUtc) : (expiresAtUtc ? new Date(expiresAtUtc).getTime() > Date.now() : false);
+    const active = permanent || (expiresAtUtc ? new Date(expiresAtUtc).getTime() > Date.now() : false);
     return { active, permanent, bannedAtUtc, expiresAtUtc };
 }
 function renderUserStatus(user) {
     const ban = parseBanInfo(user.ban_info);
-    if (!ban.bannedAtUtc) return `<span class="status-chip idle-status">${esc(zh('正常', 'Normal'))}</span>`;
     if (ban.active && ban.permanent) return `<span class="status-chip active-ban">${esc(zh('永久封禁', 'Permanent ban'))}</span>`;
     if (ban.active) return `<span class="status-chip active-ban">${esc(zh('封禁中', 'Banned'))}</span>`;
+    if (!ban.bannedAtUtc && !ban.expiresAtUtc) return `<span class="status-chip idle-status">${esc(zh('正常', 'Normal'))}</span>`;
     return `<span class="status-chip expired-ban">${esc(zh('封禁已过期', 'Ban expired'))}</span>`;
 }
 function renderBanMeta(user) {
@@ -186,11 +186,14 @@ function renderUsers() {
     grid.innerHTML = state.users.map(user => {
         const level = typeof getLevelInfo === 'function' ? getLevelInfo(Number(user.points || 0)) : { name: '-', class: '' };
         const moderatorBadge = typeof getModeratorBadgeHTML === 'function' ? getModeratorBadgeHTML(user.username) : '';
+        const nameMarker = parseBanInfo(user.ban_info).active
+            ? 'name-marker name-marker-banned'
+            : user.is_admin === true ? 'name-marker name-marker-admin' : '';
         return `
             <article class="admin-card user-row">
                 <div class="card-main">
                     <div class="card-title-row">
-                        <h3 class="card-title">${esc(user.username || '-')}</h3>
+                        <h3 class="card-title"><span class="${nameMarker}">${esc(user.username || '-')}</span></h3>
                         <span class="lv-badge ${esc(level.class)}">${esc(level.name)}</span>${moderatorBadge}
                         ${renderUserStatus(user)}
                     </div>
