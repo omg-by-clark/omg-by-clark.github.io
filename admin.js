@@ -273,6 +273,7 @@ function showModal(config) {
     cancelBtn.className = 'btn-soft';
     cancelBtn.onclick = closeModal;
     document.getElementById('modal-close').onclick = closeModal;
+    document.getElementById('modal-close').setAttribute('aria-label', zh('关闭', 'Close'));
     overlay.hidden = false;
     if (typeof config.onMount === 'function') config.onMount();
     confirmBtn.onclick = async () => {
@@ -297,7 +298,7 @@ function confirmModal(title, description, confirmClass, onConfirm) {
 function deletePost(postId) {
     const post = getPostById(postId);
     if (!post) return;
-    confirmModal(zh('删除这篇帖子？', 'Delete this post?'), zh('帖子和评论都会删除，也会尝试清理配图。', 'Deletes this post and its comments, and attempts to remove its image.'), 'btn-danger', async () => {
+    confirmModal(zh('删除这篇帖子？', 'Delete this post?'), zh('帖子和评论一起删除，无法撤销。', 'Deletes this post and its comments permanently.'), 'btn-danger', async () => {
         const result = await adminRpc('admin_delete_post', { p_post_id: post.id });
         if (result.sessionInvalid) { handleSessionLoss(); return false; }
         if (result.error) throw result.error;
@@ -321,7 +322,7 @@ function flagPost(postId) {
 function deleteUser(userId) {
     const user = getUserById(userId);
     if (!user) return;
-    confirmModal(zh('删除这个用户？', 'Delete this user?'), zh('账号会删除，旧帖子和评论会留下。', 'Deletes the account. Existing posts and comments stay.'), 'btn-danger', async () => {
+    confirmModal(zh('删除这个用户？', 'Delete this user?'), zh('只删账号，帖子和评论保留。', 'Deletes the account; posts and comments stay.'), 'btn-danger', async () => {
         const result = await adminRpc('admin_delete_user', { p_user_id: user.id });
         if (result.sessionInvalid) { handleSessionLoss(); return false; }
         if (result.error) throw result.error;
@@ -337,15 +338,14 @@ function banUser(userId) {
     const user = getUserById(userId);
     if (!user) return;
     showModal({
-        title: `${zh('封禁用户', 'Ban User')} @${user.username}`,
-        description: zh('封多久，你说了算。时间按 UTC 记。', 'Choose the duration. Times use UTC.'),
+        title: `${zh('封禁', 'Ban')} @${user.username}`,
         confirmText: zh('确认封禁', 'Apply Ban'),
         confirmClass: 'btn-danger',
-        bodyHtml: `<div class="switch-row"><div><div class="switch-title">${esc(zh('永久封禁', 'Permanent ban'))}</div><div class="switch-desc">${esc(zh('打开后不再输入持续时间。', 'When enabled, the duration fields disappear.'))}</div></div><label class="switch"><input id="ban-permanent" type="checkbox"><span class="slider"></span></label></div><div id="ban-duration-box"><label class="field-label" for="ban-duration-value">${esc(zh('封禁时长', 'Ban duration'))}</label><div class="form-row"><input class="form-field" id="ban-duration-value" type="number" min="1" step="1" value="1"><select class="form-select" id="ban-duration-unit"><option value="hours">${esc(zh('小时', 'Hours'))}</option><option value="days">${esc(zh('天', 'Days'))}</option></select></div><p class="soft-note">${esc(zh('从现在开始计时。', 'The timer starts now.'))}</p></div>`,
+        bodyHtml: `<div class="switch-row"><label class="switch-title" for="ban-permanent">${esc(zh('永久封禁', 'Permanent ban'))}</label><input id="ban-permanent" type="checkbox"></div><div id="ban-duration-box"><label class="field-label" for="ban-duration-value">${esc(zh('封禁时长', 'Ban duration'))}</label><div class="form-row"><input class="form-field" id="ban-duration-value" type="number" min="1" step="1" value="1"><select class="form-select" id="ban-duration-unit"><option value="hours">${esc(zh('小时', 'Hours'))}</option><option value="days">${esc(zh('天', 'Days'))}</option></select></div></div>`,
         onMount: () => {
             const toggle = document.getElementById('ban-permanent');
             const box = document.getElementById('ban-duration-box');
-            const sync = () => { box.style.display = toggle.checked ? 'none' : 'block'; };
+            const sync = () => { box.hidden = toggle.checked; };
             toggle.addEventListener('change', sync); sync();
         },
         onConfirm: async () => {
@@ -372,7 +372,6 @@ function deductPoints(userId) {
     if (!user) return;
     showModal({
         title: `${zh('扣除积分', 'Deduct Points')} @${user.username}`,
-        description: zh('输入要扣除的积分数量，最低只会扣到 0。', 'Enter how many points to deduct. The value bottoms out at 0.'),
         confirmText: zh('确认扣分', 'Deduct Points'),
         confirmClass: 'btn-warning',
         bodyHtml: `<label class="field-label" for="deduct-points-value">${esc(zh('扣除积分', 'Points to deduct'))}</label><input class="form-field" id="deduct-points-value" type="number" min="1" step="1" value="1">`,
@@ -395,7 +394,7 @@ function renameUser(userId) {
     if (!user) return;
     showModal({
         title: `${zh('修改用户名', 'Rename Username')} @${user.username}`,
-        description: zh('会同步更新这个用户已发布的帖子和评论作者名。', 'This also updates the author name on this user\'s posts and comments.'),
+        description: zh('同步修改帖子、评论中的署名。', 'Also updates the name on posts and comments.'),
         confirmText: zh('确认改名', 'Rename User'),
         confirmClass: 'btn-common',
         bodyHtml: `<label class="field-label" for="rename-user-value">${esc(zh('新用户名', 'New username'))}</label><input class="form-field" id="rename-user-value" type="text" value="${esc(user.username || '')}">`,

@@ -25,7 +25,7 @@
     <title>管理员页面 Admin - omg-by-Clark</title>
     <link rel="stylesheet" href="theme.css">
     <script src="theme.js"></script>
-    <link rel="stylesheet" href="admin.css?v=20261228-admin-markers-1">
+    <link rel="stylesheet" href="admin.css?v=20261228-admin-modal-1">
 </head>
 
 <body>
@@ -86,8 +86,14 @@
 
     <div class="modal-overlay" id="modal-overlay" hidden>
         <div class="modal-card" aria-modal="true" aria-labelledby="modal-title" role="dialog">
-            <button class="close-btn" id="modal-close" type="button" aria-label="Close">×</button>
-            <h3 class="modal-title" id="modal-title"></h3>
+            <div class="modal-header">
+                <h3 class="modal-title" id="modal-title"></h3>
+                <button class="close-btn" id="modal-close" type="button" aria-label="关闭">
+                    <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false">
+                        <path d="M6 6L18 18M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+                    </svg>
+                </button>
+            </div>
             <p class="modal-desc" id="modal-desc"></p>
             <div class="modal-body" id="modal-body"></div>
             <div class="modal-actions">
@@ -101,7 +107,7 @@
 
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="db.js"></script>
-    <script src="admin.js?v=20261228-admin-markers-1"></script>
+    <script src="admin.js?v=20261228-admin-modal-1"></script>
 </body>
 
 </html>

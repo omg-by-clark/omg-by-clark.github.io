@@ -127,18 +127,17 @@ body.dark .name-marker-admin { --marker-ink: rgba(177, 134, 255, .32); }
 .gate-actions { margin-top: 12px; }
 .modal-overlay { position: fixed; inset: 0; z-index: 100; display: flex; align-items: center; justify-content: center; padding: 16px; background: #0006; }
 .modal-card { position: relative; width: min(100%, 440px); max-height: calc(100dvh - 32px); overflow: auto; background: var(--card-solid); border: 1px solid var(--line); border-radius: 12px; padding: 20px; box-shadow: 0 12px 32px #0002; }
-.modal-title { margin: 0 30px 0 0; font-size: 1.15rem; }
+.modal-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.modal-title { flex: 1; min-width: 0; margin: 0; font-size: 1.15rem; overflow-wrap: anywhere; }
 .modal-desc { margin: 10px 0; color: var(--muted); font-size: .9rem; }
 .modal-body { margin: 14px 0; }
 .modal-actions { justify-content: flex-end; margin-top: 16px; }
-.close-btn { position: absolute; right: 12px; top: 12px; border: 0; border-radius: 6px; background: #64748b; color: #fff; font-size: 1.4rem; width: 30px; height: 30px; }
+.close-btn { display: grid; place-items: center; flex: 0 0 30px; width: 30px; height: 30px; padding: 0; border: 0; border-radius: 6px; background: #64748b; color: #fff; line-height: 1; }
+.close-btn svg { display: block; }
 .form-row { display: flex; align-items: center; gap: 8px; }
 .switch-row { display: flex; justify-content: space-between; gap: 16px; align-items: center; margin-bottom: 16px; }
 .switch-title { font-weight: 600; }
-.switch-desc { color: var(--muted); font-size: .8rem; }
-.switch { display: inline-flex; align-items: center; }
-.switch input { width: 20px; height: 20px; accent-color: var(--brand); }
-.slider { display: none; }
+.switch-row input { width: 20px; height: 20px; margin: 0; accent-color: var(--brand); }
 .toast-region { position: fixed; right: 16px; bottom: 16px; z-index: 110; display: flex; flex-direction: column; gap: 8px; pointer-events: none; }
 .toast { max-width: min(360px, calc(100vw - 32px)); padding: 10px 14px; border: 1px solid currentColor; border-radius: 8px; background: var(--card-solid); font-size: .9rem; }
 .toast.success { color: var(--success); }
