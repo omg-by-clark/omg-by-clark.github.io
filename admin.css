@@ -58,24 +58,26 @@ button:disabled { opacity: .5; cursor: not-allowed; transform: none !important; 
 .hero-title { margin: 0; font-size: 1.6rem; }
 .hero-actions, .gate-actions, .modal-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .btn-common, .btn-soft, .btn-danger, .btn-warning {
+    --button-bg: var(--brand);
     display: inline-flex;
     justify-content: center;
     align-items: center;
-    border: 1px solid var(--line);
-    border-radius: 8px;
+    border: 1px solid var(--button-bg);
+    border-radius: 8px !important;
     padding: 6px 10px;
     min-height: 32px;
     font-size: .85rem;
     font-weight: 600;
     line-height: 1.35;
     text-decoration: none;
-    background: transparent;
-    color: var(--text);
+    background: var(--button-bg);
+    color: #fff;
 }
-.btn-common { background: var(--brand); border-color: var(--brand); color: #fff; }
-.btn-danger { color: var(--danger); border-color: currentColor; }
-.btn-warning { color: var(--warning); border-color: currentColor; }
-.btn-soft:hover, .btn-danger:hover, .btn-warning:hover { background: var(--line); }
+.btn-soft { --button-bg: #2563eb; }
+.btn-danger { --button-bg: #d94841; }
+.btn-warning { --button-bg: #b95f00; }
+.btn-common:hover:not(:disabled), .btn-soft:hover:not(:disabled),
+.btn-danger:hover:not(:disabled), .btn-warning:hover:not(:disabled) { filter: brightness(.94); }
 .summary-row { display: flex; flex-wrap: wrap; gap: 8px 24px; margin-top: 12px; color: var(--muted); font-size: .85rem; }
 .summary-value { margin-left: 6px; color: var(--brand); font-weight: 750; }
 .admin-layout { display: grid; grid-template-columns: 176px minmax(0, 1fr); gap: 28px; padding-top: 20px; }
@@ -118,7 +120,7 @@ button:disabled { opacity: .5; cursor: not-allowed; transform: none !important; 
 .modal-desc { margin: 10px 0; color: var(--muted); font-size: .9rem; }
 .modal-body { margin: 14px 0; }
 .modal-actions { justify-content: flex-end; margin-top: 16px; }
-.close-btn { position: absolute; right: 12px; top: 12px; border: 0; border-radius: 6px; background: transparent; color: var(--text); font-size: 1.4rem; width: 30px; height: 30px; }
+.close-btn { position: absolute; right: 12px; top: 12px; border: 0; border-radius: 6px; background: #64748b; color: #fff; font-size: 1.4rem; width: 30px; height: 30px; }
 .form-row { display: flex; align-items: center; gap: 8px; }
 .switch-row { display: flex; justify-content: space-between; gap: 16px; align-items: center; margin-bottom: 16px; }
 .switch-title { font-weight: 600; }
