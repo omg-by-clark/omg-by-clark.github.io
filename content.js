@@ -189,7 +189,16 @@ async function loadPostDetails() {
         if (error) throw error;
 
         // 数据库原子递增；访问者不能指定任意阅读量或修改帖子其他字段。
-        if (!isOfflineTestMode()) await _supabase.rpc('omg_record_read', { p_post_id: postId });
+        let newReads = Number(post.reads) || 0;
+        if (!isOfflineTestMode()) {
+            try {
+                const { error: readError } = await _supabase.rpc('omg_record_read', { p_post_id: postId });
+                if (readError) console.warn('更新阅读量失败：', readError);
+                else newReads += 1;
+            } catch (readError) {
+                console.warn('更新阅读量失败：', readError);
+            }
+        }
 
         // 核心逻辑：拿到帖子数据后，立刻将作者名字存入全局变量
         currentPostAuthor = post.nickname;
@@ -257,6 +266,7 @@ async function loadPostDetails() {
         loadPostPhoto();
         loadComments();
     } catch (err) {
+        console.error('加载帖子详情失败：', err);
         const contentText = document.getElementById('post-content-text') || document.getElementById('c');
         contentText.innerText = TRANS.alienError[currentLang];
     }

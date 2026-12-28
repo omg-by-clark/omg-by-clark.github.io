@@ -1,5 +1,5 @@
 {
   "private": true,
-  "scripts": {"test": "node --test --test-concurrency=1 tests/security.test.cjs tests/passwords.test.cjs"},
+  "scripts": {"test": "node --test --test-concurrency=1 tests/security.test.cjs tests/passwords.test.cjs tests/content-detail.test.cjs"},
   "devDependencies": {"@electric-sql/pglite": "0.3.14"}
 }
