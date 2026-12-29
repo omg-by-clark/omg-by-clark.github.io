@@ -310,7 +310,7 @@ body {
 /* 用途：移动端媒体查询，屏幕宽度小于768px时，将左右布局改为上下堆叠布局 */
 @media (max-width: 768px) {
     .layout-container {
-        flex-direction: column-reverse;
+        flex-direction: column;
     }
 
     .col-hot {

@@ -1,3 +1,5 @@
+@import url("mobile.css?v=20261229-mobile-1");
+
 /* Catppuccin Macchiato 主题
 用途：集中维护 Macchiato 色板，并覆盖主站各页面已有的主题变量和语义颜色。
 原理：theme.js 会把当前主题写入 html 的 data-theme 属性；本文件通过该属性提高覆盖范围，同时不影响原有浅色和深色主题。

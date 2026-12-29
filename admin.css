@@ -154,7 +154,11 @@ body.dark .name-marker-admin { --marker-ink: rgba(177, 134, 255, .32); }
     .admin-card { flex-wrap: wrap; gap: 8px; padding: 12px 0; }
     .post-row .card-main { flex-basis: 100%; }
     .card-actions { max-width: 100%; }
-    .card-actions button { min-height: 36px; padding: 7px 10px; }
+    .card-actions button { min-height: 44px; padding: 7px 10px; }
+    .hero-actions .btn-soft, .gate-actions button, .gate-actions a, .modal-actions button { min-height: 44px; }
+    .close-btn { position: relative; }
+    .close-btn::after { content: ''; position: absolute; inset: -7px; }
+    .form-field, .form-select { font-size: max(1rem, 16px); }
 }
 
 /* 与首页相同的等级及管理员徽章，保留徽章渐变。 */

@@ -285,8 +285,9 @@
             transform: scale(1.08, 0.94);
         }
     </style>
-    <link rel="stylesheet" href="theme.css">
+    <link rel="stylesheet" href="theme.css?v=20261229-mobile-1">
     <script src="theme.js"></script>
+    <script src="mobile.js?v=20261229-mobile-1" defer></script>
 </head>
 
 <body>
@@ -315,14 +316,15 @@
                 <img id="image-preview" class="image-preview" alt="">
             </div>
 
-            <div class="kw-container">
-                <span class="kw-label" data-zh="添加关键词（可选）：" data-en="Add Keywords (Optional):">添加关键词（可选）：</span>
+            <details class="kw-container" id="keyword-picker" open>
+                <summary class="kw-label"><span data-zh="添加关键词（可选）" data-en="Add keywords (optional)">添加关键词（可选）</span><span id="keyword-count" aria-live="polite"></span></summary>
                 <div id="kw-area"></div>
-            </div>
+
             <div class="advice" data-zh="💡 NSFW 代表不建议在工作/学校场合阅读（全称：Not Safe For Work）。"
                 data-en="💡 NSFW means 'Not Safe For Work'.">
                 💡 NSFW 代表不建议在工作/学校场合阅读（全称：Not Safe For Work）。
             </div>
+            </details>
             <button type="submit" id="submit-btn" class="btn-post" data-zh="立即发布" data-en="Publish Now">立即发布</button>
         </form>
         <a href="index.html" class="back-link" data-zh="🏠 返回首页" data-en="🏠 Back Home">🏠 返回首页</a>

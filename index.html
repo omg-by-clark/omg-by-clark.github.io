@@ -26,11 +26,12 @@
     <meta charset="UTF-8">
     <meta content="width=device-width, initial-scale=1.0" name="viewport">
     <title>首页 Home • omg-by-Clark</title>
-    <link rel="stylesheet" href="index.css">
-    <link rel="stylesheet" href="theme.css">
+    <link rel="stylesheet" href="index.css?v=20261229-mobile-1">
+    <link rel="stylesheet" href="theme.css?v=20261229-mobile-1">
     <link rel="stylesheet" href="vendor/katex/katex.min.css">
     <script src="vendor/katex/katex.min.js"></script>
     <script src="theme.js"></script>
+    <script src="mobile.js?v=20261229-mobile-1" defer></script>
 </head>
 
 <body>
@@ -84,15 +85,14 @@
             </div>
         </div>
 
-        <div class="col-hot">
-            <h2 class="section-title" data-en="🔥 Hot Top 5" data-zh="🔥 热搜 Top 5" style="color: var(--brand);">
-                🔥 热搜 Top 5</h2>
+        <details class="col-hot" id="hot-posts" open>
+            <summary class="section-title" style="color: var(--brand);"><span data-en="🔥 Hot Top 5" data-zh="🔥 热搜 Top 5">🔥 热搜 Top 5</span></summary>
             <div id="list-hot">
                 <div class="loading-sentinel visible" style="height:100px;">
                     <span></span><span></span><span></span>
                 </div>
             </div>
-        </div>
+        </details>
     </div>
 
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
