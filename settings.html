@@ -18,7 +18,7 @@
 
 <head>
         <!-- 本地数据同意脚本必须先于所有业务脚本加载。 -->
-    <script src="privacy.js"></script>
+    <script src="privacy.js?v=20261229-mobile-nav-1"></script>
 <link rel="icon" href="logo.svg" type="image/svg+xml">
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -157,7 +157,7 @@
             transform: scale(1.08, 0.94);
         }
     </style>
-    <link rel="stylesheet" href="theme.css?v=20261229-mobile-1">
+    <link rel="stylesheet" href="theme.css?v=20261229-mobile-nav-1">
     <script src="theme.js"></script>
 </head>
 
@@ -181,6 +181,14 @@
                 <option value="catppuccin">Catppuccin Macchiato</option>
             </select>
         </div>
+
+        <div class="option mobile-nav-option">
+            <label for="mobileNavSelect" data-zh="底栏显示" data-en="Bottom bar">底栏显示</label>
+            <select id="mobileNavSelect">
+                <option value="labels" data-zh="表情＋文字" data-en="Emoji + text">表情＋文字</option>
+                <option value="icons" data-zh="仅大表情" data-en="Large emoji only">仅大表情</option>
+            </select>
+        </div>
     </div>
 
     <button class="btn-save" onclick="save()" data-zh="保存设置" data-en="Save Settings">保存设置</button>
@@ -195,6 +203,7 @@
         const savedTheme = localStorage.getItem('theme') || 'light';
         document.getElementById('langSelect').value = savedLang;
         document.getElementById('themeSelect').value = savedTheme;
+        document.getElementById('mobileNavSelect').value = localStorage.getItem('mobileNavMode') === 'icons' ? 'icons' : 'labels';
 
         /* 保存逻辑：更新本地存储并跳转
         */
@@ -203,6 +212,7 @@
             const theme = document.getElementById('themeSelect').value;
             localStorage.setItem('lang', lang);
             localStorage.setItem('theme', theme);
+            localStorage.setItem('mobileNavMode', document.getElementById('mobileNavSelect').value);
 
             // 双语保存成功提示
             const msg = lang === 'zh' ? '✅ 设置已保存！' : '✅ Settings Saved!';

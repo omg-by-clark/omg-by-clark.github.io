@@ -1,5 +1,6 @@
 /* 原生折叠区保留键盘操作；收起不会清除关键词选择。 */
 (() => {
+    document.documentElement.dataset.mobileNav = localStorage.getItem('mobileNavMode') === 'icons' ? 'icons' : 'labels';
     const narrowScreen = window.matchMedia('(max-width: 768px)');
     const panels = ['hot-posts', 'keyword-picker'].map(id => document.getElementById(id)).filter(Boolean);
     const syncLayout = () => panels.forEach(panel => { panel.open = !narrowScreen.matches; });

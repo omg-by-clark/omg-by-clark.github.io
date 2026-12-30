@@ -535,6 +535,11 @@ function updateLanguage() {
     document.querySelectorAll('[data-zh]').forEach(el => {
         el.innerText = (lang === 'zh') ? el.getAttribute('data-zh') : el.getAttribute('data-en');
     });
+    document.querySelectorAll('#home-actions .btn-common').forEach(button => {
+        const label = button.querySelector('.nav-label').textContent;
+        button.setAttribute('aria-label', label);
+        button.title = label;
+    });
 }
 
 /* goRandom
@@ -813,8 +818,10 @@ async function init() {
     const authBtn = document.getElementById('btn-auth');
     const username = localStorage.getItem('username');
     if (username) {
-        authBtn.setAttribute('data-zh', '🚪 退出登录');
-        authBtn.setAttribute('data-en', '🚪 Sign Out');
+        authBtn.querySelector('.nav-icon').textContent = '🚪';
+        const authLabel = authBtn.querySelector('.nav-label');
+        authLabel.setAttribute('data-zh', '退出登录');
+        authLabel.setAttribute('data-en', 'Sign Out');
         authBtn.href = "javascript:void(0)"; // 阻止默认的页面跳转
         authBtn.onclick = async function () {
             await signOutUser();
@@ -822,6 +829,8 @@ async function init() {
             window.location.reload(); // 刷新页面以恢复未登录状态
         };
     }
+
+    updateLanguage();
 
     try {
         const [postsRes, usersRes] = await Promise.all([

@@ -12,6 +12,7 @@
         'isAdmin',
         'lang',
         'theme',
+        'mobileNavMode',
         'likedPosts',
         'dislikedPosts',
         'userPoints',
