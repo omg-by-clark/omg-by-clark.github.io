@@ -11,7 +11,7 @@
     top: 50%;
     width: 0;
     height: 0;
-    animation: new-year-cluster-rise 1s ease-out forwards;
+    animation: new-year-cluster-rise 0.3s ease-out forwards;
 }
 .new-year-login-dot {
     position: absolute;
@@ -21,19 +21,19 @@
     height: var(--dot-size);
     border-radius: 50%;
     background: var(--dot-color);
-    box-shadow: 0 0 7px 2px var(--dot-color);
+    box-shadow: 0 0 6px 1px var(--dot-color);
     transform: translate(var(--start-x), var(--start-y));
-    animation: new-year-dot-burst 0.5s ease-out 1s forwards;
+    animation: new-year-dot-burst 0.7s cubic-bezier(0.12, 0.45, 0.2, 1) 0.3s forwards;
 }
 @keyframes new-year-cluster-rise {
-    0% { transform: translateY(60vh) scale(0.55); opacity: 0; }
-    18% { opacity: 1; }
+    0% { transform: translateY(60vh) scale(0.7); opacity: 0; }
+    12% { opacity: 1; }
     100% { transform: translateY(0) scale(1); opacity: 1; }
 }
 @keyframes new-year-dot-burst {
     0% { transform: translate(var(--start-x), var(--start-y)); opacity: 1; }
-    75% { opacity: 1; }
-    100% { transform: translate(var(--end-x), var(--end-y)) scale(0.15); opacity: 0; }
+    55% { transform: translate(var(--end-x), var(--end-y)) scale(0.85); opacity: 1; }
+    100% { transform: translate(var(--end-x), calc(var(--end-y) + var(--fall-y))) scale(0.15); opacity: 0; }
 }
 @media (prefers-reduced-motion: reduce) {
     .new-year-login-effect { display: none; }

@@ -9,15 +9,15 @@ window.playNewYearLoginEffect = () => {
     const cluster = document.createElement('div');
     cluster.className = 'new-year-login-cluster';
 
-    const colors = ['#ff4757', '#ffd166', '#34c759', '#50c5ff', '#9b59b6', '#ff86c8'];
+    const colors = ['#ed8796', '#f5a97f', '#eed49f', '#a6da95', '#8bd5ca', '#91d7e3', '#8aadf4', '#c6a0f6', '#f5bde6'];
     const count = 216;
     const burstRadius = Math.min(window.innerWidth * 0.45, window.innerHeight * 0.35, 260);
     const dots = document.createDocumentFragment();
     for (let index = 0; index < count; index++) {
-        // 黄金角让光点均匀但不排成整齐的圈；大小和散开距离略有差异。
-        const angle = index * 2.399963229728653;
-        const radius = Math.sqrt((index + 0.5) / count) * 37;
-        const distance = burstRadius * (0.65 + (index * 37 % 101) / 290);
+        // 黄金角打散位置，再加轻微偏移和不同下坠距离。
+        const angle = index * 2.399963229728653 + Math.sin(index * 12.9898) * 0.15;
+        const radius = Math.sqrt((index + 0.5) / count) * 36;
+        const distance = burstRadius * (0.58 + (index * 37 % 101) / 240);
         const dot = document.createElement('span');
         dot.className = 'new-year-login-dot';
         dot.style.setProperty('--dot-color', colors[index % colors.length]);
@@ -26,6 +26,7 @@ window.playNewYearLoginEffect = () => {
         dot.style.setProperty('--start-y', `${Math.sin(angle) * radius}px`);
         dot.style.setProperty('--end-x', `${Math.cos(angle) * distance}px`);
         dot.style.setProperty('--end-y', `${Math.sin(angle) * distance}px`);
+        dot.style.setProperty('--fall-y', `${18 + index % 6 * 7}px`);
         dots.append(dot);
     }
     cluster.append(dots);
@@ -36,6 +37,6 @@ window.playNewYearLoginEffect = () => {
         window.setTimeout(() => {
             effect.remove();
             resolve();
-        }, 1550);
+        }, 1050);
     });
 };
