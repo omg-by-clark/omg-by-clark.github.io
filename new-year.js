@@ -17,9 +17,10 @@
     </svg></span>`;
     let previousCount = -1;
     const resize = () => {
-        const count = Math.max(0, Math.floor((row.clientWidth + 5) / 53));
+        const count = Math.max(1, Math.floor((row.clientWidth + 5) / 41));
         if (count === previousCount) return;
         previousCount = count;
+        row.style.setProperty('--lantern-count', count);
         const lanterns = document.createDocumentFragment();
         for (let index = 0; index < count; index++) lanterns.append(template.content.cloneNode(true));
         row.replaceChildren(lanterns);

@@ -329,6 +329,8 @@ body {
     gap: 8px;
 }
 
+.col-hot > summary.section-title { font-weight: 700; }
+
 /* 用途：单个帖子的基础卡片容器，移除默认背景色，设置底部边框作为分割线 */
 .card {
     background: transparent;

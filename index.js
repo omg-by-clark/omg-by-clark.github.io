@@ -688,13 +688,16 @@ function createCardHTML(postData, userMap) {
     let fullParsed = renderedPost.html;
     let previewParsed = window.omgRender.renderPost(postData.content || '', {
         previewLength: 200,
-        stopPreviewAtBlocks: true
+        stopPreviewAtBlocks: true,
+        stopPreviewAtSubt: true
     });
 
     // 预览可能因为字数、标题或代码块而截断，统一由 previewTruncated 判断是否显示阅读全文入口。
     if (previewParsed.previewTruncated) {
-        displayContent = previewParsed.html.replace(/\n/g, '&nbsp;&nbsp;') +
+        displayContent = previewParsed.html.replace(/\n/g, previewParsed.previewSubtConverted ? '<br>' : '&nbsp;&nbsp;') +
             `...<span class="read-more" data-zh="点击以查看全文" data-en="Click to read more">点击以查看全文</span>`;
+    } else if (previewParsed.previewSubtConverted) {
+        displayContent = previewParsed.html.replace(/\n/g, '<br>');
     } else {
         displayContent = fullParsed.replace(/\n/g, '&nbsp;&nbsp;');
     }

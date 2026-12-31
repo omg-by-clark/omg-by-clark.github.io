@@ -335,6 +335,8 @@
     <link rel="stylesheet" href="vendor/katex/katex.min.css">
     <script defer src="vendor/katex/katex.min.js"></script>
     <link rel="stylesheet" href="theme.css">
+    <link rel="stylesheet" href="new-year-login.css?v=20270101-new-year-1">
+    <script src="new-year-login.js?v=20270101-new-year-1" defer></script>
     <script src="theme.js"></script>
 </head>
 
@@ -1083,6 +1085,7 @@
                     if (!banCheck.allowed) return;
                 }
 
+                if (typeof window.playNewYearLoginEffect === 'function') await window.playNewYearLoginEffect();
                 alert(lang === 'zh' ? `🎁 登录奖励：+${reward} 积分！` : `🎁 Login Bonus: +${reward} pts!`);
 
                 window.location.href = getSafeRedirectPath();

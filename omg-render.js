@@ -550,10 +550,36 @@ window.omgRender = (function () {
         };
     }
 
+    /* 列表预览：靠前的小标题缩成单独的粗体行；第 10 字起的小标题视作阅读全文分界。 */
+    function buildSubtPreviewSource(source) {
+        const command = /\\subt\[((?:[^\[\]]|\[[^\]]*\])*?)\]/g;
+        let output = '';
+        let lastIndex = 0;
+        let visibleLength = 0;
+        let converted = false;
+        let match;
+        while ((match = command.exec(source))) {
+            // 双反斜杠表示显示原文，不是指令。
+            if (match.index > 0 && source[match.index - 1] === '\\') continue;
+            const before = source.slice(lastIndex, match.index);
+            visibleLength += Array.from(before).length;
+            if (visibleLength >= 9) return { source: output + before, truncated: true, converted };
+            output += before + `\n\\b[${match[1]}]\n`;
+            converted = true;
+            visibleLength += Array.from(match[1]).length;
+            lastIndex = command.lastIndex;
+        }
+        return { source: output + source.slice(lastIndex), truncated: false, converted };
+    }
+
     function renderPost(text, options = {}) {
         const parsed = stripEnableMarkdownCommand(text);
         const markdownEnabled = parsed.enabled && !(typeof window.isRawTextRenderingMode === 'function' && window.isRawTextRenderingMode());
-        const preview = buildPreviewSource(parsed.source, options, markdownEnabled);
+        const subtPreview = options.stopPreviewAtSubt && shouldRenderCommand('subt')
+            ? buildSubtPreviewSource(parsed.source)
+            : { source: parsed.source, truncated: false, converted: false };
+        const preview = buildPreviewSource(subtPreview.source, options, markdownEnabled);
+        preview.truncated ||= subtPreview.truncated;
         let html = escapeHTML(preview.source);
         html = markdownEnabled ? renderMarkdownBlocks(html) : html;
         html = protectRenderedMarkdownHtml(html, renderCustomCommands);
@@ -563,6 +589,7 @@ window.omgRender = (function () {
             source: parsed.source,
             previewSource: preview.source,
             previewTruncated: preview.truncated,
+            previewSubtConverted: subtPreview.converted,
             html
         };
     }

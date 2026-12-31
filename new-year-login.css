@@ -1,0 +1,43 @@
+.new-year-login-effect {
+    position: fixed;
+    inset: 0;
+    z-index: 2147483645;
+    overflow: hidden;
+    pointer-events: none;
+}
+.new-year-login-orb {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 70px;
+    height: 70px;
+    border-radius: 50%;
+    background: conic-gradient(#ff4757, #ffd166, #34c759, #50c5ff, #9b59b6, #ff86c8, #ff4757);
+    box-shadow: 0 0 20px 8px #ffd16680;
+    animation: new-year-orb-rise 1s ease-out forwards;
+}
+.new-year-login-spark {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: var(--spark-color);
+    box-shadow: 0 0 18px 5px var(--spark-color);
+    opacity: 0;
+    animation: new-year-spark-burst 0.7s ease-out 0.95s forwards;
+}
+@keyframes new-year-orb-rise {
+    0% { transform: translate(-50%, 60vh) scale(0.55); opacity: 0; }
+    20% { opacity: 1; }
+    85% { transform: translate(-50%, -50%) scale(1); opacity: 1; }
+    100% { transform: translate(-50%, -50%) scale(2); opacity: 0; }
+}
+@keyframes new-year-spark-burst {
+    0% { transform: translate(-50%, -50%) scale(0.4); opacity: 1; }
+    100% { transform: translate(calc(-50% + var(--spark-x)), calc(-50% + var(--spark-y))) scale(0.1); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .new-year-login-effect { display: none; }
+}
