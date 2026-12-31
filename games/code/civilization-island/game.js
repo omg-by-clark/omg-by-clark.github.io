@@ -7,19 +7,28 @@ const TILE = 2.2;
 const GRID_W = 20;
 const GRID_H = 16;
 const HOURS_PER_REAL_SECOND = 1 / 5;
+const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 const centerOffset = new THREE.Vector3(-(GRID_W - 1) * TILE / 2, 0, -(GRID_H - 1) * TILE / 2);
 
 const resourceInfo = {
-    planks: { icon: '▰', zh: '木板', en: 'Planks', group: 'materials' },
-    branches: { icon: '⌇', zh: '树枝', en: 'Branches', group: 'materials' },
-    logs: { icon: '●', zh: '原木', en: 'Logs', group: 'materials' },
-    corn: { icon: '🌽', zh: '玉米', en: 'Corn', group: 'food' },
-    cabbage: { icon: '🥬', zh: '卷心菜', en: 'Cabbage', group: 'food' },
-    tomato: { icon: '🍅', zh: '番茄', en: 'Tomato', group: 'food' },
-    apple: { icon: '🍎', zh: '苹果', en: 'Apple', group: 'food' },
-    pomelo: { icon: '🟡', zh: '柚子', en: 'Pomelo', group: 'food' },
-    mushroom: { icon: '🍄', zh: '蘑菇', en: 'Mushroom', group: 'food' }
+    planks: { zh: '木板', en: 'Planks', group: 'materials' },
+    branches: { zh: '树枝', en: 'Branches', group: 'materials' },
+    logs: { zh: '原木', en: 'Logs', group: 'materials' },
+    corn: { zh: '玉米', en: 'Corn', group: 'food' },
+    cabbage: { zh: '卷心菜', en: 'Cabbage', group: 'food' },
+    tomato: { zh: '番茄', en: 'Tomato', group: 'food' },
+    apple: { zh: '苹果', en: 'Apple', group: 'food' },
+    pomelo: { zh: '柚子', en: 'Pomelo', group: 'food' },
+    mushroom: { zh: '蘑菇', en: 'Mushroom', group: 'food' }
 };
+
+function resourceIcon(key) {
+    return `<svg class="resource-icon" aria-hidden="true" focusable="false"><use href="resource-icons.svg?v=2#${key}"></use></svg>`;
+}
+
+function buildIcon(key) {
+    return `<svg class="build-svg-icon" aria-hidden="true" focusable="false"><use href="build-icons.svg#${key}"></use></svg>`;
+}
 
 const cropInfo = {
     corn: { zh: '玉米', en: 'Corn', days: 3, yield: 2, color: 0xe0b53b },
@@ -29,39 +38,39 @@ const cropInfo = {
 
 const buildDefs = {
     farm: {
-        tab: 'buildings', icon: '🏡', zh: '农场', en: 'Farm', cost: { planks: 10, logs: 4 },
+        tab: 'buildings', zh: '农场', en: 'Farm', cost: { planks: 10, logs: 4 },
         descZh: '组织农田生产，可雇用 2 名居民。', descEn: 'Organizes crop production and employs 2 settlers.', jobs: 2, constructionHours: 6
     },
     hut: {
-        tab: 'buildings', icon: '⛺', zh: '茅屋', en: 'Thatched hut', cost: { branches: 10, planks: 3 },
+        tab: 'buildings', zh: '茅屋', en: 'Thatched hut', cost: { branches: 10, planks: 3 },
         descZh: '简易住所，可容纳 2 人。', descEn: 'A simple home for 2 people.', housing: 2, constructionHours: 2
     },
     house: {
-        tab: 'buildings', icon: '🏠', zh: '木屋', en: 'Wood house', cost: { planks: 5 },
+        tab: 'buildings', zh: '木屋', en: 'Wood house', cost: { planks: 5 },
         descZh: '坚固住所，可容纳 4 人。', descEn: 'A sturdy home for 4 people.', housing: 4, constructionHours: 4
     },
     gatherer: {
-        tab: 'buildings', icon: '🧺', zh: '采集者小屋', en: 'Gatherer hut', cost: { branches: 5 },
+        tab: 'buildings', zh: '采集者小屋', en: 'Gatherer hut', cost: { branches: 5 },
         descZh: '从附近果树采水果，也会在木材树下找蘑菇。', descEn: 'Collects fruit and mushrooms from nearby trees.', jobs: 2, constructionHours: 3
     },
     lumberjack: {
-        tab: 'buildings', icon: '🪓', zh: '伐木工基地', en: 'Lumber camp', cost: { branches: 5 },
+        tab: 'buildings', zh: '伐木工基地', en: 'Lumber camp', cost: { branches: 5 },
         descZh: '砍伐附近树木，果树给 1 原木，木材树给 2-5 原木。', descEn: 'Cuts nearby trees for logs.', jobs: 2, constructionHours: 3
     },
     sawmill: {
-        tab: 'buildings', icon: '⚙', zh: '锯木厂', en: 'Sawmill', cost: { logs: 5 },
+        tab: 'buildings', zh: '锯木厂', en: 'Sawmill', cost: { logs: 5 },
         descZh: '每 1 个原木加工成 2 个木板。', descEn: 'Turns 1 log into 2 planks.', jobs: 2, constructionHours: 5
     },
     warehouse: {
-        tab: 'buildings', icon: '▦', zh: '仓库', en: 'Warehouse', cost: { planks: 4 },
+        tab: 'buildings', zh: '仓库', en: 'Warehouse', cost: { planks: 4 },
         descZh: '增加 150 点物资容量。', descEn: 'Adds 150 storage capacity.', constructionHours: 3
     },
     field: {
-        tab: 'land', icon: '▤', zh: '农田', en: 'Field', cost: {},
+        tab: 'land', zh: '农田', en: 'Field', cost: {},
         descZh: '需要农场。开垦速度为每游戏时 2 块。', descEn: 'Requires a farm. Cleared at 2 tiles per game hour.', constructionHours: 0.5
     },
     road: {
-        tab: 'land', icon: '═', zh: '道路', en: 'Road', cost: {},
+        tab: 'land', zh: '道路', en: 'Road', cost: {},
         descZh: '居民在道路上行走速度 ×1.5，每游戏时修 5 格。', descEn: 'Settlers walk 1.5× faster on roads. Built at 5 tiles per game hour.', constructionHours: 0.2
     }
 };
@@ -99,9 +108,9 @@ let cameraPitch = 0.84;
 let cameraDistance = 43;
 const cameraTarget = new THREE.Vector3(0, 0, 0);
 
-const hemi = new THREE.HemisphereLight(0xdff6ff, 0x4c684d, 0.72);
+const hemi = new THREE.HemisphereLight(0xdff6ff, 0x4c684d, 0.42);
 scene.add(hemi);
-const sun = new THREE.DirectionalLight(0xffd39a, 0.55);
+const sun = new THREE.DirectionalLight(0xffd39a, 0.25);
 sun.position.set(-18, 28, 12);
 sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);
@@ -132,7 +141,7 @@ let lastUiUpdate = 0;
 
 const mat = color => new THREE.MeshStandardMaterial({
     color,
-    emissive: new THREE.Color(color).multiplyScalar(0.14),
+    emissive: new THREE.Color(color).multiplyScalar(0.025),
     roughness: 0.82,
     metalness: 0.02
 });
@@ -331,21 +340,37 @@ function createResident(index) {
     const skin = mat(skinColors[Math.floor(Math.random() * skinColors.length)]);
     const hair = mat(hairColors[Math.floor(Math.random() * hairColors.length)]);
     const shirt = mat(shirtColors[Math.floor(Math.random() * shirtColors.length)]);
-    const heightScale = 0.92 + Math.random() * 0.16;
+    const heightScale = 0.62 + Math.random() * 0.08;
     const body = cylinder(0.24, 0.3, 0.72, 8, shirt); body.position.y = 0.78; group.add(body);
     const head = new THREE.Mesh(new THREE.SphereGeometry(0.27, 10, 8), skin); head.position.y = 1.34; head.castShadow = true; group.add(head);
     const hairCap = new THREE.Mesh(new THREE.SphereGeometry(0.275, 10, 6, 0, Math.PI * 2, 0, Math.PI * 0.48), hair); hairCap.position.y = 1.42; hairCap.castShadow = true; group.add(hairCap);
     const legL = box(0.12, 0.48, 0.14, materials.dark, -0.11, 0.28, 0); const legR = legL.clone(); legR.position.x = 0.11; group.add(legL, legR);
+    const leftArm = cylinder(0.075, 0.085, 0.48, 7, skin);
+    leftArm.position.set(-0.31, 0.84, 0);
+    leftArm.rotation.z = -0.2;
+    group.add(leftArm);
+    const rightArm = new THREE.Group();
+    rightArm.position.set(0.3, 1.03, 0);
+    const sleeve = cylinder(0.085, 0.075, 0.46, 7, shirt);
+    sleeve.position.y = -0.23;
+    rightArm.add(sleeve);
+    const axe = new THREE.Group();
+    axe.position.set(0, -0.53, 0.04);
+    axe.add(box(0.075, 0.7, 0.075, materials.wood, 0, -0.16, 0));
+    axe.add(box(0.38, 0.2, 0.09, materials.stone, -0.13, 0.12, 0));
+    axe.visible = false;
+    rightArm.add(axe);
+    group.add(rightArm);
     group.scale.setScalar(heightScale);
     const start = gridToWorld(Math.floor(GRID_W / 2), Math.floor(GRID_H / 2));
-    group.position.set(start.x + (index - 1.5) * 0.45, 0.36, start.z);
-    group.userData = { kind: 'person', entity: null, legL, legR };
+    group.position.set(start.x + (index - 1.5) * 0.45, 0.12, start.z);
+    group.userData = { kind: 'person', entity: null, legL, legR, rightArm, axe };
     peopleGroup.add(group);
     const namesZh = ['小禾', '阿木', '晴川', '南枝', '石青', '秋实', '云岚', '林渡'];
     const namesEn = ['Reed', 'Ash', 'Sunny', 'Rowan', 'Slate', 'Autumn', 'Cloud', 'River'];
     const person = {
         name: lang === 'en' ? namesEn[index % namesEn.length] : namesZh[index % namesZh.length],
-        group, job: null, home: null, target: null, foodMood: 72 + Math.random() * 8,
+        group, job: null, home: null, task: null, foodMood: 72 + Math.random() * 8,
         housingMood: 35, workMood: 45, wanderAngle: Math.random() * Math.PI * 2, step: Math.random() * 10
     };
     group.userData.entity = person;
@@ -363,7 +388,7 @@ function spend(cost) {
 function costText(cost) {
     const entries = Object.entries(cost);
     if (!entries.length) return t('无需建材', 'No materials');
-    return entries.map(([key, amount]) => `${resourceInfo[key].icon}${amount}`).join(' ');
+    return entries.map(([key, amount]) => `<span class="cost-resource" title="${t(resourceInfo[key].zh, resourceInfo[key].en)}">${resourceIcon(key)}${amount}</span>`).join(' ');
 }
 
 function buildMetaText(def) {
@@ -375,13 +400,17 @@ function hasBuilding(type) { return state.structures.some(item => item.type === 
 function placeStructure(type, x, z) {
     const def = buildDefs[type];
     const key = gridKey(x, z);
-    if (!inIsland(x, z) || occupied.has(key)) return showNotice(t('这里不能建造。', 'You cannot build here.'));
+    const pos = gridToWorld(x, z);
+    if (!inIsland(x, z) || occupied.has(key) || state.people.some(person =>
+        Math.abs(person.group.position.x - pos.x) < TILE * 0.62 &&
+        Math.abs(person.group.position.z - pos.z) < TILE * 0.62)) {
+        return showNotice(t('这里不能建造。', 'You cannot build here.'));
+    }
     if (type === 'field' && !hasBuilding('farm')) return showNotice(t('先修建一座农场。', 'Build a farm first.'));
     if (!canAfford(def.cost)) return showNotice(t('建材不足。', 'Not enough materials.'));
     spend(def.cost);
 
     const group = createBuildingModel(type);
-    const pos = gridToWorld(x, z);
     group.position.set(pos.x, 0.08, pos.z);
     group.userData = { kind: 'structure', entity: null };
     structureGroup.add(group);
@@ -392,7 +421,7 @@ function placeStructure(type, x, z) {
     group.userData.entity = structure;
     state.structures.push(structure);
     occupied.set(key, structure);
-    if (!structure.complete) group.scale.y = 0.12;
+    if (!structure.complete) group.scale.y = 0.68;
     addEvent(t(`开始修建${def.zh}。`, `${def.en} construction started.`));
     state.selectedEntity = structure;
     renderBuildList();
@@ -445,7 +474,7 @@ function processStructure(structure, hours, efficiency) {
     if (!structure.complete) {
         structure.remaining -= hours * efficiency;
         structure.progress = Math.min(1, 1 - structure.remaining / def.constructionHours);
-        structure.group.scale.y = 0.12 + structure.progress * 0.88;
+        structure.group.scale.y = 0.68 + structure.progress * 0.32;
         if (structure.remaining <= 0) {
             structure.complete = true;
             structure.group.scale.y = 1;
@@ -485,10 +514,20 @@ function processStructure(structure, hours, efficiency) {
     }
 
     if (structure.type === 'lumberjack' && structure.cycle >= 5) {
-        structure.cycle -= 5;
-        const target = nearestTree(structure, () => true, 7);
-        if (target) startTreeFall(target);
-        else addEvent(t('伐木工附近已经没有树了。', 'No trees remain near the lumber camp.'));
+        const worker = state.people.find(person => person.job === structure && !person.task);
+        if (worker) {
+            const target = nearestTree(structure, tree => !tree.reservedBy && !!findApproachTile(tree, worker), 7);
+            structure.cycle = 0;
+            if (target) {
+                target.reservedBy = worker;
+                worker.task = { type: 'chop', tree: target, approach: findApproachTile(target, worker), chopTime: 0 };
+                worker.group.userData.axe.visible = true;
+            } else {
+                addEvent(t('伐木工附近没有可到达的树。', 'No reachable trees near the lumber camp.'));
+            }
+        } else {
+            structure.cycle = 5;
+        }
     }
 
     if (structure.type === 'sawmill' && structure.cycle >= 2) {
@@ -501,9 +540,12 @@ function processStructure(structure, hours, efficiency) {
     }
 }
 
-function startTreeFall(tree) {
+function startTreeFall(tree, worker) {
     tree.falling = true;
     tree.fallProgress = 0;
+    tree.reservedBy = null;
+    const away = tree.group.position.clone().sub(worker.group.position);
+    tree.group.rotation.y = Math.atan2(away.z, -away.x);
     occupied.delete(gridKey(tree.x, tree.z));
 }
 
@@ -533,7 +575,13 @@ function assignHomesAndJobs() {
     workplaces.forEach(work => { for (let i = 0; i < buildDefs[work.type].jobs; i++) jobSlots.push(work); });
     state.people.forEach((person, index) => {
         person.home = homeSlots[index] || null;
-        person.job = jobSlots[index] || null;
+        const nextJob = jobSlots[index] || null;
+        if (person.task?.type === 'chop' && person.job !== nextJob) {
+            person.task.tree.reservedBy = null;
+            person.task = null;
+            person.group.userData.axe.visible = false;
+        }
+        person.job = nextJob;
         person.housingMood = person.home ? 100 : 18;
         person.workMood = person.job ? 100 : 42;
     });
@@ -569,33 +617,147 @@ function averageHappiness() {
     return values;
 }
 
+function walkable(x, z) {
+    if (!inIsland(x, z)) return false;
+    const occupant = occupied.get(gridKey(x, z));
+    return !occupant || occupant.type === 'road' || occupant.type === 'field';
+}
+
+function personTile(person) {
+    return {
+        x: Math.round((person.group.position.x - centerOffset.x) / TILE),
+        z: Math.round((person.group.position.z - centerOffset.z) / TILE)
+    };
+}
+
+function findPath(start, goal) {
+    const startKey = gridKey(start.x, start.z);
+    const goalKey = gridKey(goal.x, goal.z);
+    if (startKey === goalKey) return [];
+    const queue = [start];
+    const previous = new Map([[startKey, null]]);
+    const directions = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+    for (let index = 0; index < queue.length; index++) {
+        const cell = queue[index];
+        for (const [dx, dz] of directions) {
+            const next = { x: cell.x + dx, z: cell.z + dz };
+            const key = gridKey(next.x, next.z);
+            if (previous.has(key) || !walkable(next.x, next.z)) continue;
+            previous.set(key, gridKey(cell.x, cell.z));
+            if (key === goalKey) {
+                const path = [];
+                for (let at = key; at !== startKey; at = previous.get(at)) {
+                    const [x, z] = at.split(',').map(Number);
+                    path.unshift({ x, z });
+                }
+                return path;
+            }
+            queue.push(next);
+        }
+    }
+    return null;
+}
+
+function findApproachTile(entity, person) {
+    const candidates = [[1, 0], [-1, 0], [0, 1], [0, -1]]
+        .map(([dx, dz]) => ({ x: entity.x + dx, z: entity.z + dz }))
+        .filter(tile => walkable(tile.x, tile.z))
+        .sort((a, b) => {
+            const pos = person.group.position;
+            const da = gridToWorld(a.x, a.z).distanceTo(pos);
+            const db = gridToWorld(b.x, b.z).distanceTo(pos);
+            return da - db;
+        });
+    const start = personTile(person);
+    return candidates.find(tile => findPath(start, tile) !== null) || null;
+}
+
 function updatePeople(realDelta, gameHours) {
     const happiness = averageHappiness();
     const efficiency = happiness.average < 30 ? 0.7 : 1;
     const daylight = (state.hour % 24) >= 6 && (state.hour % 24) < 20;
     for (const person of state.people) {
+        let targetTile;
         let destination;
-        if (daylight && person.job) destination = gridToWorld(person.job.x, person.job.z);
-        else if (person.home) destination = gridToWorld(person.home.x, person.home.z);
-        else {
+        if (person.task?.type === 'chop') {
+            const task = person.task;
+            if (!task.approach || !walkable(task.approach.x, task.approach.z)) {
+                task.approach = findApproachTile(task.tree, person);
+            }
+            if (!task.approach) {
+                task.tree.reservedBy = null;
+                person.task = null;
+                person.group.userData.axe.visible = false;
+                continue;
+            }
+            targetTile = task.approach;
+        } else {
+            const station = daylight && person.job ? person.job : person.home;
+            if (station) {
+                if (person.station?.entity !== station || !person.station.tile || !walkable(person.station.tile.x, person.station.tile.z)) {
+                    person.station = { entity: station, tile: findApproachTile(station, person) };
+                }
+                targetTile = person.station.tile;
+            } else {
+                person.station = null;
+            }
+        }
+        if (!targetTile) {
             person.wanderAngle += realDelta * 0.2;
-            destination = new THREE.Vector3(Math.cos(person.wanderAngle) * 2.8, 0, Math.sin(person.wanderAngle) * 2.8);
+            const wander = new THREE.Vector3(Math.cos(person.wanderAngle) * 2.8, 0, Math.sin(person.wanderAngle) * 2.8);
+            const x = Math.round((wander.x - centerOffset.x) / TILE);
+            const z = Math.round((wander.z - centerOffset.z) / TILE);
+            targetTile = walkable(x, z) ? { x, z } : personTile(person);
         }
         const current = person.group.position;
+        const currentTile = personTile(person);
+        let path = findPath(currentTile, targetTile);
+        if (path === null && person.task?.type === 'chop') {
+            person.task.approach = findApproachTile(person.task.tree, person);
+            targetTile = person.task.approach;
+            path = targetTile && findPath(currentTile, targetTile);
+            if (path === null || !targetTile) {
+                person.task.tree.reservedBy = null;
+                person.task = null;
+                person.group.userData.axe.visible = false;
+                continue;
+            }
+        }
+        if (path === null) {
+            person.station = null;
+            continue;
+        }
+        const stepTile = path[0] || targetTile;
+        destination = gridToWorld(stepTile.x, stepTile.z);
+        if (!path.length && person.task?.type === 'chop') {
+            const treePos = person.task.tree.group.position;
+            destination.add(treePos.clone().sub(destination).setY(0).normalize().multiplyScalar(1));
+        }
         const direction = destination.clone().sub(current); direction.y = 0;
         const distance = direction.length();
-        if (distance > 0.35) {
+        if (distance > 0.12) {
             direction.normalize();
-            const gx = Math.round((current.x - centerOffset.x) / TILE);
-            const gz = Math.round((current.z - centerOffset.z) / TILE);
-            const onRoad = occupied.get(gridKey(gx, gz))?.type === 'road';
-            const move = Math.min(distance, realDelta * 1.25 * efficiency * (onRoad ? 1.5 : 1));
+            const onRoad = occupied.get(gridKey(currentTile.x, currentTile.z))?.type === 'road';
+            const move = Math.min(distance, realDelta * 1.25 * efficiency * Math.min(state.speed, 4) * (onRoad ? 1.5 : 1));
             current.addScaledVector(direction, move);
             person.group.rotation.y = Math.atan2(direction.x, direction.z);
             person.step += realDelta * 9;
             const swing = Math.sin(person.step) * 0.22;
             person.group.userData.legL.rotation.x = swing;
             person.group.userData.legR.rotation.x = -swing;
+            person.group.userData.rightArm.rotation.x = 0;
+        } else if (person.task?.type === 'chop') {
+            const task = person.task;
+            const towardTree = task.tree.group.position.clone().sub(current);
+            person.group.rotation.y = Math.atan2(towardTree.x, towardTree.z);
+            task.chopTime += realDelta * Math.min(state.speed, 4);
+            person.group.userData.rightArm.rotation.x = -0.45 - Math.sin(task.chopTime * 13) * 0.85;
+            if (task.chopTime >= 1.2) {
+                startTreeFall(task.tree, person);
+                person.task = null;
+                person.group.userData.axe.visible = false;
+                person.group.userData.rightArm.rotation.x = 0;
+            }
         }
     }
     if (gameHours > 0) feedPeople(gameHours);
@@ -616,14 +778,14 @@ function updateDayNight() {
     const hour = state.hour % 24;
     const angle = ((hour - 6) / 24) * Math.PI * 2;
     const solarHeight = Math.sin(angle);
-    const daylight = THREE.MathUtils.clamp(Math.max(0, solarHeight) * 1.7, 0, 1);
+    const daylight = clamp(Math.max(0, solarHeight) * 1.7, 0, 1);
 
     // The directional light follows the actual sun arc. At 06:00 it sits
     // on the horizon with a weak warm beam instead of acting like a ceiling lamp.
     sun.position.set(Math.cos(angle) * 34, Math.max(0.3, solarHeight * 34), Math.sin(angle) * 22);
-    sun.intensity = 0.55 + daylight * 2.15;
+    sun.intensity = 0.25 + daylight * 0.65;
     sun.color.setHex(daylight < 0.55 ? 0xffb46a : 0xfff1c9);
-    hemi.intensity = 0.72 + daylight * 1.0;
+    hemi.intensity = 0.42 + daylight * 0.18;
     const dayColor = new THREE.Color(0x9ed6da);
     const nightColor = new THREE.Color(0x31475b);
     scene.background.copy(nightColor).lerp(dayColor, 0.18 + daylight * 0.82);
@@ -662,7 +824,7 @@ function renderResources() {
         <div class="resource-group">
             <strong>${t(group.zh, group.en)}</strong>
             ${Object.entries(resourceInfo).filter(([, info]) => info.group === group.key).map(([key, info]) => `
-                <span class="resource-item" title="${t(info.zh, info.en)}"><i>${info.icon}</i>${Math.floor(state.resources[key])}</span>
+                <span class="resource-item" title="${t(info.zh, info.en)}">${resourceIcon(key)}${Math.floor(state.resources[key])}</span>
             `).join('')}
         </div>
     `).join('');
@@ -673,7 +835,7 @@ function renderBuildList() {
     list.innerHTML = Object.entries(buildDefs).filter(([, def]) => def.tab === state.activeTab).map(([key, def]) => {
         const locked = key === 'field' && !hasBuilding('farm');
         return `<button class="build-item ${state.selectedBuild === key ? 'selected' : ''} ${locked ? 'locked' : ''}" data-build="${key}" type="button">
-            <span class="build-icon">${def.icon}</span><span class="build-name">${t(def.zh, def.en)}</span><span class="build-cost">${buildMetaText(def)}</span>
+            <span class="build-icon">${buildIcon(key)}</span><span class="build-name">${t(def.zh, def.en)}</span><span class="build-cost">${buildMetaText(def)}</span>
         </button>`;
     }).join('');
     list.querySelectorAll('[data-build]').forEach(button => button.addEventListener('click', () => {
@@ -711,7 +873,7 @@ function renderSelection() {
     actions.innerHTML = '';
     if (state.selectedBuild) {
         const def = buildDefs[state.selectedBuild];
-        title.textContent = `${def.icon} ${t(def.zh, def.en)}`;
+        title.innerHTML = `${buildIcon(state.selectedBuild)} ${t(def.zh, def.en)}`;
         desc.textContent = t(def.descZh, def.descEn);
         return;
     }
@@ -733,7 +895,7 @@ function renderSelection() {
         return;
     }
     const def = buildDefs[entity.type];
-    title.textContent = `${def.icon} ${t(def.zh, def.en)}`;
+    title.innerHTML = `${buildIcon(entity.type)} ${t(def.zh, def.en)}`;
     if (!entity.complete) {
         desc.textContent = t(`修建中：${Math.round(entity.progress * 100)}%`, `Building: ${Math.round(entity.progress * 100)}%`);
         return;
@@ -832,7 +994,7 @@ canvas.addEventListener('pointermove', event => {
         if (Math.hypot(dx, dy) > 3) {
             canvas.classList.add('dragging');
             cameraYaw = pointerDown.yaw - dx * 0.007;
-            cameraPitch = THREE.MathUtils.clamp(pointerDown.pitch + dy * 0.005, 0.3, 1.2);
+            cameraPitch = clamp(pointerDown.pitch + dy * 0.005, 0.3, 1.2);
             updateCamera();
         }
         return;
@@ -872,7 +1034,7 @@ canvas.addEventListener('pointerup', event => {
 
 canvas.addEventListener('wheel', event => {
     event.preventDefault();
-    cameraDistance = THREE.MathUtils.clamp(cameraDistance + event.deltaY * 0.025, 20, 62);
+    cameraDistance = clamp(cameraDistance + event.deltaY * 0.025, 20, 62);
     updateCamera();
 }, { passive: false });
 

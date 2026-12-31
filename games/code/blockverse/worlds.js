@@ -9,6 +9,7 @@ const form = document.getElementById('create-world-form');
 const nameInput = document.getElementById('world-name');
 const seedInput = document.getElementById('world-seed');
 const modeInput = document.getElementById('world-mode');
+const typeInput = document.getElementById('world-type');
 const statusLabel = document.getElementById('world-storage-status');
 const countLabel = document.getElementById('saved-world-count');
 const list = document.getElementById('saved-world-list');
@@ -98,6 +99,8 @@ form.addEventListener('submit', (event) => {
         n: nameInput.value.trim() || `世界 ${worlds.length + 1}`,
         s: seedInput.value.trim() || randomSeed(),
         m: GAME_MODES[modeInput.value] ? modeInput.value : 'survival',
+        t: typeInput.value === 'building' ? 'building' : 'normal',
+        g: 2,
         u: Date.now(), e: '', h: MAX_HEALTH, f: DEFAULT_HUNGER,
         p: { v: INVENTORY_VERSION, a: Array(10).fill(null), b: [], q: {} }
     };

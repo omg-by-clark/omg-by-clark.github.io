@@ -53,7 +53,7 @@
   icon: "code/chrome-dino-3d/media/preloader-dino.png"
   author: "Abraham Tugalov"
   license: "GNU GPLv3"
-  source: "https://github.com/Priler/dino3d"
+  source: "https://github.com/omg-by-clark/omg-by-clark.github.io/tree/main/games/code/chrome-dino-3d"
   category: "动作"
   tags: ["runner", "3d", "dino"]
 
@@ -131,8 +131,8 @@
 - name: "Blockverse"
   desc-zh: "【网站游玩数 Top1】一个第一视角方块世界游戏。创建世界，然后尽情的探索建造吧。"
   desc-en: "A first-person block world with plains, pine forests, and mountains. Gather pine wood, use axes and pickaxes, and build freely."
-  controls-zh: "WASD 或方向键移动；X 切换疾跑，按住 Shift 潜行，空格跳跃。数字键 1-0 或鼠标滚轮切换 10 格物品栏；按住左键挖掘，右键放置；E 或 Tab 打开背包，Shift+点击在背包和物品栏之间快速移动物品。"
-  controls-en: "Move with WASD or arrow keys; toggle sprint with X, hold Shift to sneak, and jump with Space. Use 1-0 or the mouse wheel to switch the 10-slot hotbar; hold left click to mine and right click to place. Press E or Tab for the backpack, then Shift-click to quick-move items."
+  controls-zh: "WASD 或方向键移动；X 切换疾跑，按住 Shift 潜行，空格跳跃。数字键 1-0 或鼠标滚轮切换 10 格物品栏；按住左键挖掘，右键或 E 放置及使用物品；Tab 打开背包，Shift+点击在背包和物品栏之间快速移动物品。梯子上按 W 或空格上爬，松开后自动下降；正常移动可离开梯子，Shift 可主动跳离。"
+  controls-en: "Move with WASD or arrow keys; toggle sprint with X, hold Shift to sneak, and jump with Space. Use 1-0 or the mouse wheel to switch the 10-slot hotbar; hold left click to mine, and right click or E to place and use items. Press Tab for the backpack, then Shift-click to quick-move items. On ladders, press W or Space to climb and release to descend automatically; move away normally or press Shift to jump off."
   path: "code/blockverse/index.html"
   icon: "code/blockverse/icon.svg"
   compact-frame: true

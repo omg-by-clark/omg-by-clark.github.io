@@ -1,4 +1,6 @@
 # 🦖 T-Rex Run 3D
+This site's version adds game statistics events and test controls. Original source: https://github.com/Priler/dino3d
+
 Play the game here: http://priler.github.io/dino3d/low.html  
 Alt. version with best quality settings for high-end PCs: http://priler.github.io/dino3d/
 

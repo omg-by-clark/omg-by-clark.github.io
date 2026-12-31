@@ -1,9 +1,5 @@
-const LEGACY_WORLD_SIZE = 100;
-const CHUNK_SIZE = 10;
-const DEFAULT_TERRAIN_SEED = 48721;
-const WORLD_STORAGE_KEY = 'blockverse.worlds.v1';
-const WORLD_STORAGE_VERSION = 1;
-const SETTINGS_STORAGE_KEY = 'blockverse.settings.v1';
+// Gameplay, input, inventory, combat and commands.
+// Classic scripts share one page scope; load render.js, world.js, then game.js.
 const DEFAULT_GAME_SETTINGS = Object.freeze({
     sneakKey: 'ShiftLeft',
     commandKey: 'Slash',
@@ -14,8 +10,15 @@ const DEFAULT_GAME_SETTINGS = Object.freeze({
     fov: 74,
     horizontalDistance: 2,
     verticalDistance: 2,
-    transparentBlocks: true
+    transparentBlocks: true,
+    touchControls: false
 });
+const CONCRETE_COLORS = [
+    ['red', '红', '#c94b45'], ['orange', '橙', '#d9823b'], ['yellow', '黄', '#d1b526'],
+    ['green', '绿', '#35b738'], ['cyan', '青', '#58aaa3'], ['blue', '蓝', '#243aa8'],
+    ['purple', '紫', '#9162aa'], ['black', '黑', '#343434'], ['white', '白', '#deded8'],
+    ['gray', '灰', '#858585'], ['pink', '粉', '#d990a6'], ['brown', '浅棕', '#b18a64']
+];
 const BLOCK_TYPE_IDS = ['air', 'grass', 'dirt', 'stone', 'bedrock', 'pine_wood', 'pine_planks', 'pine_leaves'];
 const PLAYER_HEIGHT = 1.75;
 const PLAYER_RADIUS = 0.32;
@@ -23,12 +26,11 @@ const STEP_HEIGHT = 1;
 const EYE_HEIGHT = 1.55;
 const SNEAK_EYE_HEIGHT = 1.25;
 const WALK_SPEED = 3;
-const SPRINT_SPEED_MULTIPLIER = 2.5;
-const SNEAK_SPEED_MULTIPLIER = 0.5;
-const JUMP_SPEED = 8.2;
+const SPRINT_SPEED_MULTIPLIER = 2;
+const SNEAK_SPEED_MULTIPLIER = 0.3;
+const JUMP_SPEED = 8;
 const JUMP_BUFFER_MS = 180;
-const GRAVITY = 22;
-const MAX_PLACE_HEIGHT = 64;
+const GRAVITY = 22.5;
 const MAX_REACH = 7;
 const MAX_PITCH = Math.PI / 2 - 0.01;
 const RESPAWN_DELAY_MS = 3000;
@@ -45,7 +47,9 @@ const VOID_DAMAGE_AMOUNT = 0.5;
 const FALL_DAMAGE_START_BLOCKS = 4;
 const FALL_DAMAGE_PER_BLOCK = 0.25;
 const DOUBLE_SPACE_WINDOW_MS = 320;
-const FLY_SPEED = 7;
+const TOUCH_HOLD_MS = 320;
+const TOUCH_DRAG_PX = 10;
+const FLY_SPEED = 10;
 const DROP_PICKUP_RADIUS = 1.15;
 const TOOL_SWING_DURATION_MS = 300;
 const PLAYER_ATTACK_COOLDOWN_MS = 200;
@@ -59,19 +63,13 @@ const NPC_DETECTION_RANGE = 32;
 const NPC_DEATH_ANIMATION_MS = 300;
 const COMBAT_FALL_WINDOW_MS = 5000;
 const RESPAWN_INVULNERABILITY_MS = 3000;
-const PLAYER_NAME = '玩家';
+const PLAYER_NAME = 'LittleFishIsHere';
 const SPAWN_X = 0.5;
 const SPAWN_Z = 0.5;
 const HOTBAR_SIZE = 10;
-const BACKPACK_SIZE = 60;
+const BACKPACK_SIZE = 80;
 const CRAFTING_SLOT_COUNT = 6;
 const INVENTORY_VERSION = 3;
-
-const BIOMES = {
-    plains: { label: '草原 · Plains' },
-    forest: { label: '树林 · Forest' },
-    mountain: { label: '山地 · Mountain' }
-};
 
 const GAME_MODES = {
     creative: { label: '创造模式' },
@@ -82,8 +80,8 @@ const BLOCK_DEFINITIONS = {
     grass: { label: '草方块', hardness: 0.55, textures: 'grass' },
     dirt: { label: '泥土', hardness: 0.65, textures: 'dirt' },
     stone: { label: '石头', hardness: 1.5, textures: 'stone' },
-    bedrock: { label: '基岩', hardness: 4, textures: 'bedrock' },
-    pine_wood: { label: '松树原木', hardness: 1, texture: 'texture-packs/default-1/pine-wood.png?v=16px-1' },
+    bedrock: { label: '基岩', hardness: 10, textures: 'bedrock' },
+    pine_wood: { label: '松树原木', hardness: 1, textures: 'pine-wood', faceCount: 6, textureVersion: '?v=bloxd-flat-1' },
     pine_planks: { label: '松树木板', hardness: 0.8, texture: 'texture-packs/default-1/pine-planks.png?v=16px-1' },
     pine_leaves: { label: '松树树叶', hardness: 0.5, texture: 'texture-packs/default-1/pine-leaves.png?v=16px-2', alphaTest: 0.45 }
 };
@@ -93,20 +91,142 @@ const ITEM_DEFINITIONS = {
     dirt: { label: '泥土', kind: 'block', blockType: 'dirt', icon: 'texture-packs/default-1/dirt1.png' },
     stone: { label: '石头', kind: 'block', blockType: 'stone', icon: 'texture-packs/default-1/stone1.png' },
     bedrock: { label: '基岩', kind: 'block', blockType: 'bedrock', icon: 'texture-packs/default-1/bedrock1.png' },
-    pine_wood: { label: '松树原木', kind: 'block', blockType: 'pine_wood', icon: 'texture-packs/default-1/pine-wood.png?v=16px-1' },
+    pine_wood: { label: '松树原木', kind: 'block', blockType: 'pine_wood', icon: 'texture-packs/default-1/pine-wood5.png?v=bloxd-flat-1' },
     pine_planks: { label: '松树木板', kind: 'block', blockType: 'pine_planks', icon: 'texture-packs/default-1/pine-planks.png?v=16px-1' },
     pine_leaves: { label: '松树树叶', kind: 'block', blockType: 'pine_leaves', icon: 'texture-packs/default-1/pine-leaves.png?v=16px-2' },
     wooden_axe: { label: '木斧', kind: 'tool', toolType: 'axe', tier: 'wood', icon: 'texture-packs/default-1/wooden-axe.png?v=reference-1' },
     wooden_pickaxe: { label: '木镐', kind: 'tool', toolType: 'pickaxe', tier: 'wood', icon: 'texture-packs/default-1/wooden-pickaxe.png?v=reference-4' },
     stone_axe: { label: '石斧', kind: 'tool', toolType: 'axe', tier: 'stone', icon: 'texture-packs/default-1/stone-axe.png?v=reference-1' },
     stone_pickaxe: { label: '石镐', kind: 'tool', toolType: 'pickaxe', tier: 'stone', icon: 'texture-packs/default-1/stone-pickaxe.png?v=reference-4' },
+    shears: { label: '羊毛剪', kind: 'tool', toolType: 'shears', icon: 'texture-packs/default-1/shears.png' },
     npc_spawner: { label: 'NPC 生成器', kind: 'spawner', icon: 'texture-packs/default-1/npc-spawner.svg?v=1' },
+    name_tag: { label: '命名牌', kind: 'name_tag', icon: 'texture-packs/default-1/name-tag.png' },
     bread: { label: '面包', kind: 'food', hunger: BREAD_HUNGER, icon: 'texture-packs/default-1/bread.png?v=2' },
     apple: { label: '苹果', kind: 'food', hunger: 3, icon: 'texture-packs/default-1/apple.png?v=1' },
     stick: { label: '木棍', kind: 'material', icon: 'texture-packs/default-1/stick.png?v=1' }
 };
 
+const ATTACK_STATS = {
+    wooden_axe: { damage: 5, knockback: 1 },
+    wooden_pickaxe: { damage: 2, knockback: 0.5 },
+    stone_axe: { damage: 6, knockback: 1.25 },
+    stone_pickaxe: { damage: 3, knockback: 0.75 },
+    stick: { damage: 1, knockback: 4 }
+};
+
+
+const BED_DIRECTIONS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+const BED_TYPES = new Map();
+function bedType(colorId, direction, part) {
+    return `${colorId}_bed_${direction}_${part}`;
+}
+function bedInfo(blockType) {
+    return BED_TYPES.get(blockType) || null;
+}
+
+const GLASS_OPACITY = {
+    yellow: { edge: 0.75, pane: 0.14 },
+    green: { edge: 0.78, pane: 0.4 },
+    blue: { edge: 0.82, pane: 0.42 }
+};
+
+for (const [colorId, colorName, colorValue] of CONCRETE_COLORS) {
+    for (const [kind, label] of [['concrete', '混凝土'], ['glass', '玻璃']]) {
+        const blockType = `${colorId}_${kind}`;
+        const texture = makeColorTexture(colorValue, kind, GLASS_OPACITY[colorId]);
+        BLOCK_TYPE_IDS.push(blockType);
+        BLOCK_DEFINITIONS[blockType] = {
+            label: `${colorName}${label}`, hardness: kind === 'glass' ? 0.3 : 1,
+            texture, alphaTest: kind === 'glass' ? 0.01 : 0, transparent: kind === 'glass'
+        };
+        ITEM_DEFINITIONS[blockType] = {
+            label: `${colorName}${label}`, kind: 'block', blockType, icon: texture
+        };
+    }
+}
+const clearGlassTexture = makeColorTexture('#a8c0c8', 'glass', { edge: 0.6, pane: 0.035 });
+BLOCK_TYPE_IDS.push('clear_glass');
+BLOCK_DEFINITIONS.clear_glass = { label: '无色玻璃', hardness: 0.3, texture: clearGlassTexture, alphaTest: 0.01, transparent: true };
+ITEM_DEFINITIONS.clear_glass = { label: '无色玻璃', kind: 'block', blockType: 'clear_glass', icon: clearGlassTexture };
+const repeatingCommandBlockTexture = makeCommandBlockTexture(['#15553c', '#35b77d', '#103d2b', '#a2ebc1', '#287a59', '#e4ffdc']);
+const onceCommandBlockTexture = makeCommandBlockTexture(['#194b83', '#3c8bd2', '#102e59', '#a1d3f8', '#285eaa', '#e1f1ff']);
+BLOCK_DEFINITIONS.command_block = { label: 'Command Block（每刻刷新）', hardness: 1, texture: repeatingCommandBlockTexture };
+BLOCK_DEFINITIONS.command_block_once = { label: 'Command Block（运行 1 次）', hardness: 1, texture: onceCommandBlockTexture };
+ITEM_DEFINITIONS.command_block = { label: 'Command Block', kind: 'block', blockType: 'command_block', icon: repeatingCommandBlockTexture };
+const isCommandBlock = (blockType) => blockType === 'command_block' || blockType === 'command_block_once';
+const LADDER_FACE_TYPES = ['ladder_east', 'ladder_west', 'ladder_south', 'ladder_north'];
+const LADDER_TYPES = [...LADDER_FACE_TYPES];
+const LADDER_MASK_BY_TYPE = Object.fromEntries(LADDER_FACE_TYPES.map((type, index) => [type, 1 << index]));
+const LADDER_TYPE_BY_MASK = Object.fromEntries(LADDER_FACE_TYPES.map((type, index) => [1 << index, type]));
+for (let mask = 1; mask < 16; mask++) {
+    if (LADDER_TYPE_BY_MASK[mask]) continue;
+    const type = `ladder_faces_${mask}`;
+    LADDER_TYPES.push(type);
+    LADDER_MASK_BY_TYPE[type] = mask;
+    LADDER_TYPE_BY_MASK[mask] = type;
+}
+for (const blockType of LADDER_TYPES) {
+    BLOCK_TYPE_IDS.push(blockType);
+    BLOCK_DEFINITIONS[blockType] = { label: '梯子', hardness: 0.5, texture: 'texture-packs/default-1/ladder.png', alphaTest: 0.5 };
+}
+const LEGACY_BLOCK_TYPE_IDS = [...BLOCK_TYPE_IDS];
+BLOCK_TYPE_IDS.push('command_block');
+BLOCK_TYPE_IDS.push('command_block_once');
+ITEM_DEFINITIONS.ladder = { label: '梯子', kind: 'ladder', icon: 'texture-packs/default-1/ladder.png' };
+
+function ladderFaces(blockType) {
+    const mask = LADDER_MASK_BY_TYPE[blockType] || 0;
+    return LADDER_FACE_TYPES.filter((_, index) => mask & (1 << index));
+}
+ITEM_DEFINITIONS.protection_wand = { label: '方块保护棒', kind: 'protection', icon: 'texture-packs/default-1/protection-wand.png?v=purple-stick-1' };
+
+for (const [colorId, colorName, colorValue] of CONCRETE_COLORS) {
+    const woolId = `${colorId}_wool`;
+    const woolTexture = FABRIC_ATLAS;
+    BLOCK_TYPE_IDS.push(woolId);
+    BLOCK_DEFINITIONS[woolId] = { label: `${colorName}羊毛`, hardness: 1.25, texture: woolTexture, tint: colorValue, atlasTiles: [5] };
+    ITEM_DEFINITIONS[woolId] = { label: `${colorName}羊毛`, kind: 'block', blockType: woolId, icon: woolTexture, tint: colorValue, atlasTile: 5 };
+    const bedId = `${colorId}_bed`;
+    ITEM_DEFINITIONS[bedId] = {
+        label: `${colorName}床`, kind: 'bed', colorId,
+        icon: FABRIC_ATLAS, tint: colorValue, atlasTile: 4
+    };
+    for (let direction = 0; direction < BED_DIRECTIONS.length; direction++) {
+        for (const part of ['head', 'foot']) {
+            const type = bedType(colorId, direction, part);
+            BED_TYPES.set(type, { colorId, direction, part });
+            BLOCK_TYPE_IDS.push(type);
+            BLOCK_DEFINITIONS[type] = {
+                label: `${colorName}床`, hardness: 0.5,
+                texture: FABRIC_ATLAS, tint: colorValue,
+                atlasTiles: [2, 2, part === 'head' ? 0 : 1, 3, 2, 2]
+            };
+        }
+    }
+}
+
+// Append IDs only: existing v2 saves encode the original indices.
+for (const [id, label, hardness, extra] of [
+    ['sand', '沙子', 0.25, {}],
+    ['stone_bricks', '石砖', 1.25, {}],
+    ['sandstone', '砂岩', 1, {}],
+    ['red_bricks', '红砖', 1.25, {}],
+    ['maple_wood', '枫树原木', 1, { textures: 'maple-wood', faceCount: 6 }],
+    ['maple_leaves', '枫树树叶', 0.5, { alphaTest: 0.45 }],
+    ['maple_planks', '枫树木板', 0.8, {}]
+]) {
+    const texture = `texture-packs/default-1/${id.replaceAll('_', '-')}.png`;
+    BLOCK_TYPE_IDS.push(id);
+    BLOCK_DEFINITIONS[id] = { label, hardness, ...(extra.textures ? extra : { texture, ...extra }) };
+    ITEM_DEFINITIONS[id] = { label, kind: 'block', blockType: id,
+        icon: extra.textures ? 'texture-packs/default-1/maple-wood5.png' : texture };
+}
+
 const CRAFTING_RECIPES = [
+    { id: 'stone_bricks', label: '石砖 ×4', ingredients: { stone: 4 }, output: { itemId: 'stone_bricks', count: 4 } },
+    { id: 'maple_planks', label: '枫树木板 ×4', ingredients: { maple_wood: 1 }, output: { itemId: 'maple_planks', count: 4 } },
+    { id: 'maple_stick', label: '木棍 ×2', ingredients: { maple_planks: 2 }, output: { itemId: 'stick', count: 2 } },
+    { id: 'ladder', label: '梯子 ×3', ingredients: { stick: 7 }, output: { itemId: 'ladder', count: 3 } },
     { id: 'pine_planks', label: '松树木板 ×4', ingredients: { pine_wood: 1 }, output: { itemId: 'pine_planks', count: 4 } },
     { id: 'stick', label: '木棍 ×2', ingredients: { pine_planks: 2 }, output: { itemId: 'stick', count: 2 } },
     { id: 'wooden_axe', label: '木斧', ingredients: { pine_planks: 4, stick: 2 }, output: { itemId: 'wooden_axe', count: 1 } },
@@ -114,11 +234,34 @@ const CRAFTING_RECIPES = [
     { id: 'stone_axe', label: '石斧', ingredients: { stone: 3, stick: 2 }, output: { itemId: 'stone_axe', count: 1 } },
     { id: 'stone_pickaxe', label: '石镐', ingredients: { stone: 3, stick: 2 }, output: { itemId: 'stone_pickaxe', count: 1 } }
 ];
+CRAFTING_RECIPES.push({ id: 'shears', label: '羊毛剪', ingredients: { stone: 2, stick: 1 }, output: { itemId: 'shears', count: 1 } });
+for (let first = 0; first < CONCRETE_COLORS.length; first++) {
+    for (let second = first; second < CONCRETE_COLORS.length; second++) {
+        const [firstId] = CONCRETE_COLORS[first];
+        const [secondId] = CONCRETE_COLORS[second];
+        const colorId = firstId === secondId ? firstId : 'white';
+        CRAFTING_RECIPES.push({
+            id: `bed_${firstId}_${secondId}`,
+            label: ITEM_DEFINITIONS[`${colorId}_bed`].label,
+            ingredients: { pine_planks: 4, [`${firstId}_wool`]: first === second ? 2 : 1,
+                ...(first === second ? {} : { [`${secondId}_wool`]: 1 }) },
+            output: { itemId: `${colorId}_bed`, count: 1 }
+        });
+    }
+}
+
+// Maple planks can substitute for pine in tools, sticks and beds.
+for (const recipe of [...CRAFTING_RECIPES]) {
+    if (!recipe.ingredients.pine_planks) continue;
+    if (recipe.id === 'stick') continue; // Explicit maple-stick recipe above.
+    const { pine_planks, ...rest } = recipe.ingredients;
+    CRAFTING_RECIPES.push({ ...recipe, id: `${recipe.id}_maple`, ingredients: { ...rest, maple_planks: pine_planks } });
+}
 
 const game = document.getElementById('game');
 const canvas = document.getElementById('world');
+const npcNameplateLayer = document.getElementById('npc-nameplates');
 const coordsLabel = document.getElementById('coords');
-const biomeLabel = document.getElementById('biome-label');
 const hotbar = document.getElementById('hotbar');
 const inventoryScreen = document.getElementById('inventory-screen');
 const backpackGrid = document.getElementById('backpack-grid');
@@ -163,6 +306,25 @@ const gameLoadingBack = document.getElementById('game-loading-back');
 const attackCooldown = document.getElementById('attack-cooldown');
 const attackCooldownCircle = document.getElementById('attack-cooldown-circle');
 const settingsScreen = document.getElementById('settings-screen');
+const commandBlockEditor = document.getElementById('command-block-editor');
+const commandBlockSource = document.getElementById('command-block-source');
+const commandBlockTrigger = document.getElementById('command-block-trigger');
+const commandBlockImport = document.getElementById('command-block-import');
+const commandBlockImportButton = document.getElementById('command-block-import-button');
+const commandBlockSaveButton = document.getElementById('command-block-save');
+const commandBlockCloseButton = document.getElementById('command-block-close');
+const commandBlockStatus = document.getElementById('command-block-status');
+const nameTagEditor = document.getElementById('name-tag-editor');
+const nameTagForm = document.getElementById('name-tag-form');
+const nameTagInput = document.getElementById('name-tag-input');
+const nameTagStatus = document.getElementById('name-tag-status');
+const nameTagCancel = document.getElementById('name-tag-cancel');
+const touchSettingsButton = document.getElementById('touch-settings');
+const touchJoystick = document.getElementById('touch-joystick');
+const touchJoystickKnob = document.getElementById('touch-joystick-knob');
+const touchSprintButton = document.getElementById('touch-sprint');
+const touchSneakButton = document.getElementById('touch-sneak');
+const touchJumpButton = document.getElementById('touch-jump');
 const settingsCloseButton = document.getElementById('settings-close');
 const settingsStatus = document.getElementById('settings-status');
 const mouseSensitivityInput = document.getElementById('mouse-sensitivity');
@@ -174,123 +336,32 @@ const horizontalDistanceValue = document.getElementById('horizontal-distance-val
 const verticalDistanceInput = document.getElementById('vertical-distance');
 const verticalDistanceValue = document.getElementById('vertical-distance-value');
 const transparentBlocksInput = document.getElementById('transparent-blocks');
+const touchControlsInput = document.getElementById('touch-controls-setting');
 const settingBindingButtons = [...document.querySelectorAll('[data-binding]')];
 
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
-renderer.outputEncoding = THREE.sRGBEncoding;
-renderer.setClearColor(0x8fd0e4, 1);
-
-const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x8fd0e4);
-scene.fog = new THREE.Fog(0x8fd0e4, 90, 170);
-const camera = new THREE.PerspectiveCamera(74, 1, 0.05, 180);
-scene.add(camera);
-const HELD_PIXEL_SIZE = 0.058;
-const heldPixelGeometry = new THREE.BoxGeometry(HELD_PIXEL_SIZE, HELD_PIXEL_SIZE, HELD_PIXEL_SIZE);
-const heldItemRoot = new THREE.Group();
-heldItemRoot.visible = false;
-camera.add(heldItemRoot);
-const heldMaterialCache = new Map();
-const toolPixelCache = new Map();
-const toolPixelLoads = new Map();
-let renderedHeldItemId = '';
-const clock = new THREE.Clock();
-const raycaster = new THREE.Raycaster();
-const aimPoint = new THREE.Vector2(0, 0);
-const faceForward = new THREE.Vector3(0, 0, 1);
-const faceNormal = new THREE.Vector3();
-const faceBlockCenter = new THREE.Vector3();
-const aimHitNormal = new THREE.Vector3();
-const aimHitBlock = { x: 0, y: 0, z: 0 };
-const aimHit = { block: aimHitBlock, normal: aimHitNormal, blockType: 'air', distance: 0 };
-const facePlaneGeometry = new THREE.PlaneGeometry(1.002, 1.002);
-
-const worldGroup = new THREE.Group();
-scene.add(worldGroup);
-const dropGroup = new THREE.Group();
-scene.add(dropGroup);
-const npcGroup = new THREE.Group();
-scene.add(npcGroup);
-const faceHighlight = new THREE.Group();
-const faceLightness = new THREE.Mesh(facePlaneGeometry, new THREE.MeshBasicMaterial({
-    color: 0xffffff, transparent: true, opacity: 0.1, depthWrite: false, side: THREE.DoubleSide
-}));
-const faceOutline = new THREE.Group();
-const faceOutlineMaterial = new THREE.MeshBasicMaterial({
-    color: 0xffffff, transparent: true, opacity: 0.98, depthWrite: false, side: THREE.DoubleSide
-});
-const horizontalOutlineGeometry = new THREE.PlaneGeometry(1.04, 0.045);
-const verticalOutlineGeometry = new THREE.PlaneGeometry(0.045, 1.04);
-for (const y of [-0.51, 0.51]) {
-    const edge = new THREE.Mesh(horizontalOutlineGeometry, faceOutlineMaterial);
-    edge.position.set(0, y, 0.001);
-    faceOutline.add(edge);
-}
-for (const x of [-0.51, 0.51]) {
-    const edge = new THREE.Mesh(verticalOutlineGeometry, faceOutlineMaterial);
-    edge.position.set(x, 0, 0.001);
-    faceOutline.add(edge);
-}
-faceLightness.renderOrder = 10;
-for (const edge of faceOutline.children) edge.renderOrder = 11;
-faceHighlight.add(faceLightness, faceOutline);
-faceHighlight.visible = false;
-scene.add(faceHighlight);
-
-const crackSegments = [
-    [8, 8, 8, 5], [8, 5, 6, 3], [8, 5, 10, 2], [8, 8, 5, 9],
-    [5, 9, 3, 12], [8, 8, 11, 9], [11, 9, 14, 8], [11, 9, 12, 13],
-    [8, 8, 7, 12], [7, 12, 5, 15], [7, 12, 9, 15], [6, 3, 3, 2],
-    [10, 2, 13, 1], [3, 12, 1, 13], [14, 8, 15, 6], [12, 13, 14, 15]
-];
-const crackTextures = Array.from({ length: 10 }, (_, stage) => {
-    const crackCanvas = document.createElement('canvas');
-    crackCanvas.width = 16;
-    crackCanvas.height = 16;
-    const context = crackCanvas.getContext('2d');
-    context.strokeStyle = 'rgba(18, 22, 20, 0.9)';
-    context.lineWidth = 1;
-    context.lineCap = 'square';
-    context.beginPath();
-    const segmentCount = Math.ceil(crackSegments.length * (stage + 1) / 10);
-    for (let index = 0; index < segmentCount; index++) {
-        const [x1, y1, x2, y2] = crackSegments[index];
-        context.moveTo(x1 + 0.5, y1 + 0.5);
-        context.lineTo(x2 + 0.5, y2 + 0.5);
-    }
-    context.stroke();
-    const texture = new THREE.CanvasTexture(crackCanvas);
-    texture.magFilter = THREE.NearestFilter;
-    texture.minFilter = THREE.NearestFilter;
-    texture.generateMipmaps = false;
-    return texture;
-});
-const crackMaterial = new THREE.MeshBasicMaterial({
-    map: crackTextures[0], transparent: true, depthWrite: false, alphaTest: 0.05, side: THREE.DoubleSide
-});
-const crackPlane = new THREE.Mesh(facePlaneGeometry, crackMaterial);
-crackPlane.renderOrder = 12;
-crackPlane.visible = false;
-scene.add(crackPlane);
-
-scene.add(new THREE.HemisphereLight(0xd9f2e5, 0x4a5e38, 0.88));
-const sun = new THREE.DirectionalLight(0xfff1bd, 0.62);
-sun.position.set(-45, 70, 36);
-scene.add(sun);
-
 const keys = new Set();
-const worldBlocks = new Map();
-const chunkGroups = new Map();
-const terrainColumnCache = new Map();
-const terrainChunkBlocks = new Map();
-const loadedTerrainChunks = new Set();
-const renderedChunkKeys = new Set();
-const worldEdits = new Map();
-const editOriginalBlocks = new Map();
-let desiredRenderedChunks = new Set();
-let chunkLoadQueue = [];
-let chunkStreamSignature = '';
+const touchMove = { x: 0, y: 0 };
+let touchEnabled = false;
+let touchSneakEnabled = false;
+let touchSprintEnabled = false;
+let touchJoystickPointerId = null;
+let touchLookPointerId = null;
+let touchLookStart = null;
+let touchHoldTimer = 0;
+let touchMiningPointerId = null;
+let lastTouchAt = -Infinity;
+const commandBlockScripts = new Map();
+const commandBlockAsts = new Map();
+const commandBlockErrors = new Map();
+const commandBlocksRunOnce = new Set();
+const commandBlockDirty = new Set();
+let commandBlockEditorOpen = false;
+let commandBlockEditorKey = null;
+let nameTagOpen = false;
+let nameTagTarget = null;
+let commandRuntime = null;
+// One entry per block. Zero protects a solid block; ladder entries use face bits.
+const protectedBlocks = new Map();
 let currentTerrainSeed = DEFAULT_TERRAIN_SEED;
 let activeWorld = null;
 let worldActive = false;
@@ -342,6 +413,13 @@ carriedItemElement.className = 'carried-item';
 carriedItemElement.hidden = true;
 document.body.append(carriedItemElement);
 
+const itemTooltipElement = document.createElement('div');
+itemTooltipElement.className = 'item-tooltip';
+itemTooltipElement.hidden = true;
+itemTooltipElement.setAttribute('aria-hidden', 'true');
+document.body.append(itemTooltipElement);
+let tooltipItemId = '';
+
 const player = {
     pos: new THREE.Vector3(SPAWN_X, spawnY, SPAWN_Z),
     velocity: new THREE.Vector3(),
@@ -352,227 +430,14 @@ const player = {
     sprintArmed: false,
     sneaking: false,
     flying: false,
-    knockback: new THREE.Vector3()
+    knockback: new THREE.Vector3(),
+    ladderDetached: false
 };
 
-class PerlinNoise {
-    constructor(seed) {
-        const values = Array.from({ length: 256 }, (_, index) => index);
-        let state = seed >>> 0;
-        const random = () => {
-            state += 0x6D2B79F5;
-            let value = state;
-            value = Math.imul(value ^ value >>> 15, value | 1);
-            value ^= value + Math.imul(value ^ value >>> 7, value | 61);
-            return ((value ^ value >>> 14) >>> 0) / 4294967296;
-        };
-        for (let i = values.length - 1; i > 0; i--) {
-            const j = Math.floor(random() * (i + 1));
-            [values[i], values[j]] = [values[j], values[i]];
-        }
-        this.permutation = new Uint16Array(512);
-        for (let i = 0; i < 512; i++) this.permutation[i] = values[i & 255];
-    }
 
-    fade(value) {
-        return value * value * value * (value * (value * 6 - 15) + 10);
-    }
+const isPhoneDevice = navigator.userAgentData?.mobile === true
+    || /iPhone|iPod|Windows Phone|Android.*Mobile/i.test(navigator.userAgent || '');
 
-    gradient(hash, x, z) {
-        switch (hash & 7) {
-            case 0: return x + z;
-            case 1: return -x + z;
-            case 2: return x - z;
-            case 3: return -x - z;
-            case 4: return x;
-            case 5: return -x;
-            case 6: return z;
-            default: return -z;
-        }
-    }
-
-    noise(x, z) {
-        const xFloor = Math.floor(x);
-        const zFloor = Math.floor(z);
-        const xi = xFloor & 255;
-        const zi = zFloor & 255;
-        const xf = x - xFloor;
-        const zf = z - zFloor;
-        const u = this.fade(xf);
-        const v = this.fade(zf);
-        const p = this.permutation;
-        const aa = p[p[xi] + zi];
-        const ab = p[p[xi] + zi + 1];
-        const ba = p[p[xi + 1] + zi];
-        const bb = p[p[xi + 1] + zi + 1];
-        const lerp = (a, b, amount) => a + (b - a) * amount;
-        const low = lerp(this.gradient(aa, xf, zf), this.gradient(ba, xf - 1, zf), u);
-        const high = lerp(this.gradient(ab, xf, zf - 1), this.gradient(bb, xf - 1, zf - 1), u);
-        return lerp(low, high, v);
-    }
-
-    fbm(x, z, octaves = 4) {
-        let value = 0;
-        let amplitude = 1;
-        let frequency = 1;
-        let totalAmplitude = 0;
-        for (let octave = 0; octave < octaves; octave++) {
-            value += this.noise(x * frequency, z * frequency) * amplitude;
-            totalAmplitude += amplitude;
-            amplitude *= 0.5;
-            frequency *= 2;
-        }
-        return value / totalAmplitude * 0.5 + 0.5;
-    }
-}
-
-let heightNoise = new PerlinNoise(currentTerrainSeed);
-let biomeNoise = new PerlinNoise(currentTerrainSeed ^ 0x9E3779B9);
-let detailNoise = new PerlinNoise(currentTerrainSeed ^ 0x85EBCA6B);
-const textureLoader = new THREE.TextureLoader();
-
-function seedToNumber(seedText) {
-    const normalized = String(seedText).trim();
-    if (/^[+-]?\d+$/.test(normalized)) return Number(normalized) >>> 0;
-    let hash = 2166136261;
-    for (let index = 0; index < normalized.length; index++) {
-        hash ^= normalized.charCodeAt(index);
-        hash = Math.imul(hash, 16777619);
-    }
-    return hash >>> 0;
-}
-
-function randomSeedText() {
-    if (window.crypto && window.crypto.getRandomValues) {
-        const value = new Uint32Array(1);
-        window.crypto.getRandomValues(value);
-        return String(value[0]);
-    }
-    return String((Date.now() ^ Math.floor(Math.random() * 0xFFFFFFFF)) >>> 0);
-}
-
-function configureTerrainSeed(seedText) {
-    currentTerrainSeed = seedToNumber(seedText);
-    heightNoise = new PerlinNoise(currentTerrainSeed);
-    biomeNoise = new PerlinNoise(currentTerrainSeed ^ 0x9E3779B9);
-    detailNoise = new PerlinNoise(currentTerrainSeed ^ 0x85EBCA6B);
-}
-
-function hasWorldStorageConsent() {
-    return !('localDataConsent' in window) || window.localDataConsent === 'granted';
-}
-
-function readWorldCollection() {
-    if (!hasWorldStorageConsent()) return [];
-    try {
-        const parsed = JSON.parse(localStorage.getItem(WORLD_STORAGE_KEY) || 'null');
-        if (!parsed || parsed.v !== WORLD_STORAGE_VERSION || !Array.isArray(parsed.w)) return [];
-        return parsed.w.filter((world) => world && typeof world.i === 'string' && typeof world.s === 'string');
-    } catch (error) {
-        console.warn('无法读取 Blockverse 世界存档。', error);
-        return [];
-    }
-}
-
-function writeWorldCollection(worlds) {
-    if (!hasWorldStorageConsent()) return false;
-    try {
-        localStorage.setItem(WORLD_STORAGE_KEY, JSON.stringify({ v: WORLD_STORAGE_VERSION, w: worlds }));
-        return localStorage.getItem(WORLD_STORAGE_KEY) !== null;
-    } catch (error) {
-        console.warn('无法保存 Blockverse 世界存档。', error);
-        return false;
-    }
-}
-
-function clampInteger(value, minimum, maximum, fallback) {
-    const number = Math.round(Number(value));
-    return Number.isFinite(number) ? Math.max(minimum, Math.min(maximum, number)) : fallback;
-}
-
-function loadGameSettings() {
-    const defaults = { ...DEFAULT_GAME_SETTINGS, settingsKeys: [...DEFAULT_GAME_SETTINGS.settingsKeys] };
-    if (!hasWorldStorageConsent()) return defaults;
-    try {
-        const saved = JSON.parse(localStorage.getItem(SETTINGS_STORAGE_KEY) || 'null');
-        if (!saved || typeof saved !== 'object') return defaults;
-        for (const name of ['sneakKey', 'commandKey', 'placeKey', 'craftKey']) {
-            if (typeof saved[name] === 'string' && saved[name]) defaults[name] = saved[name];
-        }
-        if (Array.isArray(saved.settingsKeys) && saved.settingsKeys.some((key) => typeof key === 'string' && key)) {
-            defaults.settingsKeys = saved.settingsKeys.filter((key) => typeof key === 'string' && key).slice(0, 2);
-        }
-        defaults.horizontalDistance = clampInteger(saved.horizontalDistance, 1, 8, defaults.horizontalDistance);
-        defaults.verticalDistance = clampInteger(saved.verticalDistance, 1, 6, defaults.verticalDistance);
-        defaults.mouseSensitivity = clampInteger(saved.mouseSensitivity, 10, 200, defaults.mouseSensitivity);
-        defaults.fov = clampInteger(saved.fov, 50, 90, defaults.fov);
-        if (typeof saved.transparentBlocks === 'boolean') defaults.transparentBlocks = saved.transparentBlocks;
-    } catch (error) {
-        console.warn('无法读取 Blockverse 设置。', error);
-    }
-    return defaults;
-}
-
-function saveGameSettings() {
-    if (!hasWorldStorageConsent()) return false;
-    try {
-        localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(gameSettings));
-        return true;
-    } catch (error) {
-        console.warn('无法保存 Blockverse 设置。', error);
-        return false;
-    }
-}
-
-const gameSettings = loadGameSettings();
-
-function encodeWorldEdits() {
-    const encoded = [];
-    for (const [key, blockType] of worldEdits) {
-        const [x, y, z] = parseKey(key);
-        const typeId = BLOCK_TYPE_IDS.indexOf(blockType);
-        if (!inWorldXZ(x, z) || y < 0 || y >= MAX_PLACE_HEIGHT || typeId < 0) continue;
-        encoded.push(`${x.toString(36)}.${y.toString(36)}.${z.toString(36)}.${typeId.toString(36)}`);
-    }
-    encoded.sort();
-    return `v2;${encoded.join(',')}`;
-}
-
-function decodeWorldEdits(encoded) {
-    if (!encoded || typeof encoded !== 'string') return [];
-    const edits = [];
-    if (encoded.startsWith('v2;')) {
-        for (const token of encoded.slice(3).split(',')) {
-            if (!token) continue;
-            const [xText, yText, zText, typeText] = token.split('.');
-            const x = parseInt(xText, 36);
-            const y = parseInt(yText, 36);
-            const z = parseInt(zText, 36);
-            const typeId = parseInt(typeText, 36);
-            const blockType = BLOCK_TYPE_IDS[typeId];
-            if ([x, y, z, typeId].every(Number.isSafeInteger) && y >= 0 && y < MAX_PLACE_HEIGHT && blockType) {
-                edits.push({ x, y, z, blockType });
-            }
-        }
-        return edits;
-    }
-    for (const token of encoded.split(',')) {
-        const value = parseInt(token, 36);
-        if (!Number.isSafeInteger(value) || value < 0) continue;
-        const typeId = value % BLOCK_TYPE_IDS.length;
-        const coordinate = Math.floor(value / BLOCK_TYPE_IDS.length);
-        const x = coordinate % LEGACY_WORLD_SIZE;
-        const z = Math.floor(coordinate / LEGACY_WORLD_SIZE) % LEGACY_WORLD_SIZE;
-        const y = Math.floor(coordinate / (LEGACY_WORLD_SIZE * LEGACY_WORLD_SIZE));
-        const blockType = BLOCK_TYPE_IDS[typeId];
-        if (inWorldXZ(x, z) && y >= 0 && y < MAX_PLACE_HEIGHT && blockType) edits.push({ x, y, z, blockType });
-    }
-    return edits;
-}
-
-function makeWorldId() {
-    return `${Date.now().toString(36)}${Math.floor(Math.random() * 0xFFFFFF).toString(36)}`;
-}
 
 function setStorageStatus(message, isError = false) {
     if (!worldStorageStatus) return;
@@ -664,258 +529,85 @@ function showWorldsMenu() {
     }
 }
 
-function loadTexture(path) {
-    const texture = textureLoader.load(path);
-    texture.magFilter = THREE.NearestFilter;
-    texture.minFilter = THREE.NearestFilter;
-    texture.generateMipmaps = false;
-    return texture;
+
+function ladderFaceFromNormal(blockType, normal) {
+    return ladderFaces(blockType).find((type) => {
+        const [x, y, z] = LADDER_FACE_BY_TYPE[type].normal;
+        return x === normal.x && y === normal.y && z === normal.z;
+    });
 }
 
-function loadBlockMaterial(blockType, faceNumber) {
-    const definition = BLOCK_DEFINITIONS[blockType];
-    const path = definition.texture || `texture-packs/default-1/${definition.textures}${faceNumber}.png`;
-    const materialOptions = {
-        color: 0xffffff,
-        map: loadTexture(path),
-        alphaTest: gameSettings.transparentBlocks ? definition.alphaTest || 0 : 0,
-        side: definition.alphaTest ? THREE.DoubleSide : THREE.FrontSide,
-        polygonOffset: Boolean(definition.alphaTest),
-        polygonOffsetFactor: definition.alphaTest ? -1 : 0,
-        polygonOffsetUnits: definition.alphaTest ? -1 : 0
-    };
-    if (blockType === 'stone') return new THREE.MeshBasicMaterial(materialOptions);
-    return new THREE.MeshLambertMaterial(materialOptions);
+function isProtected(x, y, z, faceType) {
+    const mask = protectedBlocks.get(keyOf(x, y, z));
+    if (mask === undefined) return false;
+    return mask === 0 || !faceType || Boolean(mask & LADDER_MASK_BY_TYPE[faceType]);
 }
 
-const blockMaterials = {};
-for (const blockType of Object.keys(BLOCK_DEFINITIONS)) {
-    const definition = BLOCK_DEFINITIONS[blockType];
-    if (definition.texture) {
-        const material = loadBlockMaterial(blockType, 1);
-        blockMaterials[blockType] = Array(5).fill(material);
-    } else {
-        blockMaterials[blockType] = [];
-        for (let faceNumber = 1; faceNumber <= 5; faceNumber++) {
-            blockMaterials[blockType].push(loadBlockMaterial(blockType, faceNumber));
-        }
+function normalizeLadderProtection(x, y, z, blockType) {
+    const key = keyOf(x, y, z);
+    if (!LADDER_TYPES.includes(blockType) || protectedBlocks.get(key) !== 0) return;
+    protectedBlocks.set(key, LADDER_MASK_BY_TYPE[blockType]);
+}
+
+function pruneProtection(x, y, z, blockType) {
+    const key = keyOf(x, y, z);
+    const mask = protectedBlocks.get(key);
+    if (mask === undefined) return;
+    if (blockType === 'air' || (mask > 0 && !LADDER_TYPES.includes(blockType))) {
+        protectedBlocks.delete(key);
+    } else if (mask > 0) {
+        const remaining = mask & LADDER_MASK_BY_TYPE[blockType];
+        if (remaining) protectedBlocks.set(key, remaining);
+        else protectedBlocks.delete(key);
     }
+    protectionFrameRevision++;
 }
 
-function keyOf(x, y, z) {
-    return `${x},${y},${z}`;
-}
-
-function parseKey(key) {
-    return key.split(',').map(Number);
-}
-
-function inWorldXZ(x, z) {
-    return Number.isFinite(x) && Number.isFinite(z);
-}
-
-function blockAt(x, y, z) {
-    return worldBlocks.get(keyOf(x, y, z)) || 'air';
-}
 
 function isSolidAt(x, y, z) {
-    return blockAt(x, y, z) !== 'air';
+    const blockType = blockAt(x, y, z);
+    return blockType !== 'air' && !LADDER_TYPES.includes(blockType);
 }
 
-function shouldRenderBlockFace(blockType, neighborType) {
-    if (neighborType === 'air') return true;
-    const currentIsTransparent = gameSettings.transparentBlocks && Boolean(BLOCK_DEFINITIONS[blockType].alphaTest);
-    const neighborIsTransparent = gameSettings.transparentBlocks && Boolean(BLOCK_DEFINITIONS[neighborType].alphaTest);
-    if (currentIsTransparent && neighborIsTransparent) return false;
-    return currentIsTransparent !== neighborIsTransparent;
+function ladderBounds(x, y, z, blockType) {
+    const bounds = { minX: x, maxX: x + 1, minY: y, maxY: y + 1, minZ: z, maxZ: z + 1 };
+    if (blockType === 'ladder_east') bounds.maxX = x + 0.2;
+    if (blockType === 'ladder_west') bounds.minX = x + 0.8;
+    if (blockType === 'ladder_south') bounds.maxZ = z + 0.2;
+    if (blockType === 'ladder_north') bounds.minZ = z + 0.8;
+    return bounds;
 }
 
-function smoothStep(edgeStart, edgeEnd, value) {
-    const amount = Math.max(0, Math.min(1, (value - edgeStart) / (edgeEnd - edgeStart)));
-    return amount * amount * (3 - 2 * amount);
+
+function normalizeNpcName(value) {
+    return typeof value === 'string'
+        ? Array.from(value.trim().replace(/\s+/g, ' ')).slice(0, 20).join('')
+        : '';
 }
 
-function calculateTerrainColumn(x, z) {
-    const broad = heightNoise.fbm(x * 0.016, z * 0.016, 4);
-    const climate = biomeNoise.fbm(x * 0.019 + 37, z * 0.019 - 19, 4);
-    const detail = detailNoise.fbm(x * 0.055, z * 0.055, 3);
-    const mountainBlend = smoothStep(0.52, 0.7, broad);
-    const lowlandHeight = climate > 0.51 ? 4 + detail * 3 : 3 + detail * 2.2;
-    const topY = Math.min(26, Math.round(lowlandHeight + mountainBlend * (12 + detail * 4)));
-    const biome = mountainBlend > 0.28 ? 'mountain' : climate > 0.51 ? 'forest' : 'plains';
-    return { biome, topY };
+function setNpcName(npc, value) {
+    const name = normalizeNpcName(value);
+    npc.nameplate?.remove();
+    npc.nameplate = null;
+    npc.name = name;
+    if (!name) return;
+    const plate = document.createElement('div');
+    plate.className = 'npc-nameplate';
+    plate.textContent = name;
+    plate.hidden = true;
+    npcNameplateLayer.append(plate);
+    npc.nameplate = plate;
 }
 
-function terrainColumn(x, z) {
-    const key = `${x},${z}`;
-    if (!terrainColumnCache.has(key)) terrainColumnCache.set(key, calculateTerrainColumn(x, z));
-    return terrainColumnCache.get(key);
-}
 
-function deterministicCell(x, z, salt = 0) {
-    let value = Math.imul(x + salt * 17 + currentTerrainSeed, 374761393)
-        + Math.imul(z - salt * 31 - currentTerrainSeed, 668265263);
-    value = Math.imul(value ^ value >>> 13, 1274126177);
-    return ((value ^ value >>> 16) >>> 0) / 4294967296;
-}
-
-function isTreeCandidate(x, z) {
-    if (terrainColumn(x, z).biome !== 'forest') return false;
-    if (Math.hypot(x + 0.5 - SPAWN_X, z + 0.5 - SPAWN_Z) < 7) return false;
-    return deterministicCell(x, z, 0) <= 0.055;
-}
-
-function isTreeRoot(x, z) {
-    if (!isTreeCandidate(x, z)) return false;
-    const priority = deterministicCell(x, z, 2);
-    for (let dx = -3; dx <= 3; dx++) {
-        for (let dz = -3; dz <= 3; dz++) {
-            if ((!dx && !dz) || !isTreeCandidate(x + dx, z + dz)) continue;
-            const neighborPriority = deterministicCell(x + dx, z + dz, 2);
-            if (neighborPriority < priority || (neighborPriority === priority && (dx < 0 || (!dx && dz < 0)))) return false;
-        }
-    }
-    return true;
-}
-
-function setGeneratedBlock(blockKeys, x, y, z, blockType) {
-    if (y < 0 || y >= MAX_PLACE_HEIGHT) return;
-    const key = keyOf(x, y, z);
-    worldBlocks.set(key, blockType);
-    blockKeys.add(key);
-}
-
-function growPineTreeInChunk(x, groundY, z, treeHeight, bounds, blockKeys) {
-    if (x >= bounds.startX && x < bounds.endX && z >= bounds.startZ && z < bounds.endZ) {
-        for (let y = groundY + 1; y <= groundY + treeHeight; y++) {
-            setGeneratedBlock(blockKeys, x, y, z, 'pine_wood');
-        }
-    }
-    const crownBase = groundY + treeHeight - 2;
-    const crownTop = groundY + treeHeight + 2;
-    for (let y = crownBase; y <= crownTop; y++) {
-        const distanceFromTop = crownTop - y;
-        const radius = distanceFromTop >= 3 ? 2 : distanceFromTop >= 1 ? 1 : 0;
-        for (let dx = -radius; dx <= radius; dx++) {
-            for (let dz = -radius; dz <= radius; dz++) {
-                if (Math.abs(dx) + Math.abs(dz) > radius + 1) continue;
-                if (radius === 2 && Math.abs(dx) === 2 && Math.abs(dz) === 2) continue;
-                const leafX = x + dx;
-                const leafZ = z + dz;
-                if (leafX < bounds.startX || leafX >= bounds.endX || leafZ < bounds.startZ || leafZ >= bounds.endZ) continue;
-                const leafKey = keyOf(leafX, y, leafZ);
-                if (!worldBlocks.has(leafKey)) setGeneratedBlock(blockKeys, leafX, y, leafZ, 'pine_leaves');
-            }
-        }
-    }
-}
-
-function generateTerrainChunk(cx, cz) {
-    const terrainKey = `${cx},${cz}`;
-    if (loadedTerrainChunks.has(terrainKey)) return;
-    const blockKeys = new Set();
-    const bounds = {
-        startX: cx * CHUNK_SIZE,
-        endX: (cx + 1) * CHUNK_SIZE,
-        startZ: cz * CHUNK_SIZE,
-        endZ: (cz + 1) * CHUNK_SIZE
-    };
-    for (let x = bounds.startX; x < bounds.endX; x++) {
-        for (let z = bounds.startZ; z < bounds.endZ; z++) {
-            const { topY } = terrainColumn(x, z);
-            for (let y = 0; y <= topY; y++) {
-                let blockType = 'stone';
-                if (y === 0) blockType = 'bedrock';
-                else if (y === topY) blockType = 'grass';
-                else if (y >= topY - 2) blockType = 'dirt';
-                setGeneratedBlock(blockKeys, x, y, z, blockType);
-            }
-        }
-    }
-    for (let x = bounds.startX - 2; x < bounds.endX + 2; x++) {
-        for (let z = bounds.startZ - 2; z < bounds.endZ + 2; z++) {
-            if (!isTreeRoot(x, z)) continue;
-            const treeHeight = 4 + Math.floor(deterministicCell(x, z, 1) * 3);
-            growPineTreeInChunk(x, terrainColumn(x, z).topY, z, treeHeight, bounds, blockKeys);
-        }
-    }
-    for (const [key, blockType] of worldEdits) {
-        const [x, y, z] = parseKey(key);
-        if (chunkCoordinate(x) !== cx || chunkCoordinate(z) !== cz) continue;
-        if (!editOriginalBlocks.has(key)) editOriginalBlocks.set(key, blockAt(x, y, z));
-        if (blockType === 'air') worldBlocks.delete(key);
-        else setGeneratedBlock(blockKeys, x, y, z, blockType);
-    }
-    terrainChunkBlocks.set(terrainKey, blockKeys);
-    loadedTerrainChunks.add(terrainKey);
-}
-
-function unloadTerrainChunk(cx, cz) {
-    const terrainKey = `${cx},${cz}`;
-    const blockKeys = terrainChunkBlocks.get(terrainKey);
-    if (blockKeys) {
-        for (const key of blockKeys) worldBlocks.delete(key);
-    }
-    terrainChunkBlocks.delete(terrainKey);
-    loadedTerrainChunks.delete(terrainKey);
-    const startX = cx * CHUNK_SIZE;
-    const startZ = cz * CHUNK_SIZE;
-    for (let x = startX; x < startX + CHUNK_SIZE; x++) {
-        for (let z = startZ; z < startZ + CHUNK_SIZE; z++) terrainColumnCache.delete(`${x},${z}`);
-    }
-}
-
-function createInitialWorld() {
-    worldBlocks.clear();
-    terrainColumnCache.clear();
-    terrainChunkBlocks.clear();
-    loadedTerrainChunks.clear();
-    renderedChunkKeys.clear();
-    const spawnColumnX = Math.floor(SPAWN_X);
-    const spawnColumnZ = Math.floor(SPAWN_Z);
-    spawnY = terrainColumn(spawnColumnX, spawnColumnZ).topY + 1.04;
-    player.pos.set(SPAWN_X, spawnY, SPAWN_Z);
-}
-
-function createNpcPart(width, height, depth, x, y, z, material) {
-    const mesh = new THREE.Mesh(new THREE.BoxGeometry(width, height, depth), material);
-    mesh.position.set(x, y, z);
-    mesh.userData.npcBody = true;
-    return mesh;
-}
-
-function createNpcModel() {
-    const root = new THREE.Group();
-    const bodyMaterial = new THREE.MeshLambertMaterial({ color: 0x174f30 });
-    const eyeMaterial = new THREE.MeshBasicMaterial({ color: 0xffffff });
-    const headPivot = new THREE.Group();
-    headPivot.position.y = 1.2;
-    const head = createNpcPart(0.68, 0.64, 0.62, 0, 0.31, 0, bodyMaterial);
-    const torso = createNpcPart(0.76, 0.86, 0.42, 0, 0.82, 0, bodyMaterial);
-    const leftArm = createNpcPart(0.22, 0.82, 0.26, -0.51, 0.82, 0, bodyMaterial);
-    const rightArm = createNpcPart(0.22, 0.82, 0.26, 0.51, 0.82, 0, bodyMaterial);
-    const leftLeg = createNpcPart(0.29, 0.76, 0.31, -0.22, 0.25, 0, bodyMaterial);
-    const rightLeg = createNpcPart(0.29, 0.76, 0.31, 0.22, 0.25, 0, bodyMaterial);
-    root.add(torso, leftArm, rightArm, leftLeg, rightLeg);
-    const leftEye = createNpcPart(0.13, 0.14, 0.035, -0.17, 0.38, -0.322, eyeMaterial);
-    const rightEye = createNpcPart(0.13, 0.14, 0.035, 0.17, 0.38, -0.322, eyeMaterial);
-    leftEye.userData.npcBody = false;
-    rightEye.userData.npcBody = false;
-    headPivot.add(head, leftEye, rightEye);
-    root.add(headPivot);
-    root.userData.bodyMaterial = bodyMaterial;
-    root.userData.eyeMaterial = eyeMaterial;
-    root.userData.limbs = { leftArm, rightArm, leftLeg, rightLeg };
-    root.userData.headPivot = headPivot;
-    return root;
-}
-
-function spawnNpcAt(x, y, z, savedHealth = NPC_MAX_HEALTH) {
+function spawnNpcAt(x, y, z, savedHealth = NPC_MAX_HEALTH, savedName = '') {
     const npc = {
         id: nextNpcId++,
         pos: new THREE.Vector3(x, y, z),
         velocity: new THREE.Vector3(),
         health: Math.max(0.5, Math.min(NPC_MAX_HEALTH, Number(savedHealth) || NPC_MAX_HEALTH)),
+        name: '',
+        nameplate: null,
         onGround: false,
         fallPeakY: y,
         nextAttackAt: 0,
@@ -929,13 +621,16 @@ function spawnNpcAt(x, y, z, savedHealth = NPC_MAX_HEALTH) {
     };
     npc.group.position.copy(npc.pos);
     npc.group.userData.npcId = npc.id;
+    setNpcName(npc, savedName);
     npcGroup.add(npc.group);
     npcs.push(npc);
     return npc;
 }
 
 function clearNpcs() {
+    closeNameTagEditor();
     for (const npc of npcs) {
+        if (npc.nameplate) setNpcName(npc, '');
         npcGroup.remove(npc.group);
         npc.group.traverse((child) => {
             if (child.isMesh) child.geometry?.dispose();
@@ -952,7 +647,8 @@ function serializeNpcs() {
         x: Math.round(npc.pos.x * 100) / 100,
         y: Math.round(npc.pos.y * 100) / 100,
         z: Math.round(npc.pos.z * 100) / 100,
-        h: Math.round(npc.health * 100) / 100
+        h: Math.round(npc.health * 100) / 100,
+        name: npc.name
     }));
 }
 
@@ -961,261 +657,28 @@ function loadSavedNpcs(savedNpcs) {
     if (!Array.isArray(savedNpcs)) return;
     for (const saved of savedNpcs.slice(0, 128)) {
         if (![saved?.x, saved?.y, saved?.z, saved?.h].every(Number.isFinite)) continue;
-        spawnNpcAt(saved.x, saved.y, saved.z, saved.h);
+        spawnNpcAt(saved.x, saved.y, saved.z, saved.h, saved.name);
     }
 }
 
-const NEIGHBOR_DIRECTIONS = [
-    [1, 0, 0], [-1, 0, 0], [0, 1, 0],
-    [0, -1, 0], [0, 0, 1], [0, 0, -1]
-];
-const BLOCK_FACES = [
-    { normal: [1, 0, 0], vertices: [[1, 0, 0], [1, 1, 0], [1, 1, 1], [1, 0, 1]] },
-    { normal: [-1, 0, 0], vertices: [[0, 0, 1], [0, 1, 1], [0, 1, 0], [0, 0, 0]] },
-    { normal: [0, 1, 0], vertices: [[0, 1, 1], [1, 1, 1], [1, 1, 0], [0, 1, 0]] },
-    { normal: [0, -1, 0], vertices: [[0, 0, 0], [1, 0, 0], [1, 0, 1], [0, 0, 1]] },
-    { normal: [0, 0, 1], vertices: [[1, 0, 1], [1, 1, 1], [0, 1, 1], [0, 0, 1]] },
-    { normal: [0, 0, -1], vertices: [[0, 0, 0], [0, 1, 0], [1, 1, 0], [1, 0, 0]] }
-];
-
-function createFaceBucket() {
-    return { positions: [], normals: [], uvs: [], indices: [] };
-}
-
-function appendBlockFace(bucket, x, y, z, face) {
-    const vertexOffset = bucket.positions.length / 3;
-    for (const [vx, vy, vz] of face.vertices) {
-        bucket.positions.push(x + vx, y + vy, z + vz);
-        bucket.normals.push(...face.normal);
-    }
-    bucket.uvs.push(0, 0, 0, 1, 1, 1, 1, 0);
-    bucket.indices.push(vertexOffset, vertexOffset + 1, vertexOffset + 2, vertexOffset, vertexOffset + 2, vertexOffset + 3);
-}
-
-function chunkCoordinate(value) {
-    return Math.floor(value / CHUNK_SIZE);
-}
-
-function chunkKey(cx, cy, cz) {
-    return `${cx},${cy},${cz}`;
-}
-
-function disposeRenderedChunk(key) {
-    const group = chunkGroups.get(key);
-    if (group) {
-        worldGroup.remove(group);
-        group.traverse((child) => {
-            if (child.isMesh && child.geometry) child.geometry.dispose();
-        });
-        chunkGroups.delete(key);
-    }
-    renderedChunkKeys.delete(key);
-}
-
-function rebuildChunk(cx, cy, cz) {
-    const key = chunkKey(cx, cy, cz);
-    disposeRenderedChunk(key);
-    const faceBuckets = {};
-    for (const blockType of Object.keys(blockMaterials)) {
-        for (let materialIndex = 0; materialIndex < 5; materialIndex++) {
-            faceBuckets[`${blockType}:${materialIndex}`] = createFaceBucket();
-        }
-    }
-    const startX = cx * CHUNK_SIZE;
-    const startY = cy * CHUNK_SIZE;
-    const startZ = cz * CHUNK_SIZE;
-    for (let x = startX; x < startX + CHUNK_SIZE; x++) {
-        for (let y = startY; y < startY + CHUNK_SIZE; y++) {
-            for (let z = startZ; z < startZ + CHUNK_SIZE; z++) {
-                const blockType = blockAt(x, y, z);
-                if (blockType === 'air') continue;
-                for (let faceIndex = 0; faceIndex < BLOCK_FACES.length; faceIndex++) {
-                    const face = BLOCK_FACES[faceIndex];
-                    const [dx, dy, dz] = face.normal;
-                    const neighborType = blockAt(x + dx, y + dy, z + dz);
-                    if (!shouldRenderBlockFace(blockType, neighborType)) continue;
-                    const materialIndex = Math.min(faceIndex, 4);
-                    appendBlockFace(faceBuckets[`${blockType}:${materialIndex}`], x, y, z, face);
-                }
-            }
-        }
-    }
-    const chunkGroup = new THREE.Group();
-    chunkGroup.userData.chunk = { x: cx, y: cy, z: cz };
-    for (const [materialKey, bucket] of Object.entries(faceBuckets)) {
-        if (!bucket.indices.length) continue;
-        const geometry = new THREE.BufferGeometry();
-        geometry.setAttribute('position', new THREE.Float32BufferAttribute(bucket.positions, 3));
-        geometry.setAttribute('normal', new THREE.Float32BufferAttribute(bucket.normals, 3));
-        geometry.setAttribute('uv', new THREE.Float32BufferAttribute(bucket.uvs, 2));
-        geometry.setIndex(bucket.indices);
-        geometry.computeBoundingSphere();
-        const [blockType, materialIndexText] = materialKey.split(':');
-        const mesh = new THREE.Mesh(geometry, blockMaterials[blockType][Number(materialIndexText)]);
-        mesh.userData.kind = 'chunk-faces';
-        mesh.userData.blockType = blockType;
-        chunkGroup.add(mesh);
-    }
-    if (chunkGroup.children.length) {
-        worldGroup.add(chunkGroup);
-        chunkGroups.set(key, chunkGroup);
-    }
-    renderedChunkKeys.add(key);
-}
-
-function clearRenderedWorld() {
-    for (const key of [...renderedChunkKeys]) disposeRenderedChunk(key);
-    desiredRenderedChunks.clear();
-    chunkLoadQueue = [];
-    chunkStreamSignature = '';
-}
-
-function waitForNextFrame() {
-    return new Promise((resolve) => requestAnimationFrame(resolve));
-}
-
-function setGameLoading(title, detail, progress = 0, failed = false) {
-    if (!gameLoading) return;
-    gameLoading.hidden = false;
-    gameLoadingTitle.textContent = title;
-    gameLoadingDetail.textContent = detail;
-    gameLoadingFill.style.width = `${Math.max(0, Math.min(100, progress))}%`;
-    gameLoadingBack.hidden = !failed;
-}
-
-const MAX_TERRAIN_CHUNK_Y = Math.floor((MAX_PLACE_HEIGHT - 1) / CHUNK_SIZE);
-
-function refreshChunkStreaming(force = false) {
-    if (!worldActive && !worldLoading) return;
-    const playerChunkX = chunkCoordinate(player.pos.x);
-    const playerChunkY = Math.max(0, Math.min(MAX_TERRAIN_CHUNK_Y, chunkCoordinate(player.pos.y)));
-    const playerChunkZ = chunkCoordinate(player.pos.z);
-    const horizontal = gameSettings.horizontalDistance;
-    const vertical = gameSettings.verticalDistance;
-    const signature = `${playerChunkX},${playerChunkY},${playerChunkZ}:${horizontal},${vertical}`;
-    if (!force && signature === chunkStreamSignature) return;
-    chunkStreamSignature = signature;
-    const nextRendered = new Set();
-    const nextTerrain = new Set();
-    const candidates = [];
-    for (let dx = -horizontal; dx <= horizontal; dx++) {
-        for (let dz = -horizontal; dz <= horizontal; dz++) {
-            const cx = playerChunkX + dx;
-            const cz = playerChunkZ + dz;
-            nextTerrain.add(`${cx},${cz}`);
-            const minY = Math.max(0, playerChunkY - vertical);
-            const maxY = Math.min(MAX_TERRAIN_CHUNK_Y, playerChunkY + vertical);
-            for (let cy = minY; cy <= maxY; cy++) {
-                const key = chunkKey(cx, cy, cz);
-                nextRendered.add(key);
-                if (!renderedChunkKeys.has(key)) {
-                    const distance = dx * dx + dz * dz + (cy - playerChunkY) * (cy - playerChunkY);
-                    candidates.push({ key, distance });
-                }
-            }
-        }
-    }
-    for (const key of [...renderedChunkKeys]) {
-        if (!nextRendered.has(key)) disposeRenderedChunk(key);
-    }
-    for (const key of [...loadedTerrainChunks]) {
-        if (!nextTerrain.has(key)) {
-            const [cx, cz] = parseKey(key);
-            unloadTerrainChunk(cx, cz);
-        }
-    }
-    for (const key of [...terrainColumnCache.keys()]) {
-        const [x, z] = parseKey(key);
-        if (!nextTerrain.has(`${chunkCoordinate(x)},${chunkCoordinate(z)}`)) terrainColumnCache.delete(key);
-    }
-    candidates.sort((a, b) => a.distance - b.distance);
-    desiredRenderedChunks = nextRendered;
-    chunkLoadQueue = candidates.map((candidate) => candidate.key);
-}
-
-function processNextChunk() {
-    while (chunkLoadQueue.length) {
-        const key = chunkLoadQueue.shift();
-        if (!desiredRenderedChunks.has(key) || renderedChunkKeys.has(key)) continue;
-        const [cx, cy, cz] = parseKey(key);
-        generateTerrainChunk(cx, cz);
-        rebuildChunk(cx, cy, cz);
-        return true;
-    }
-    return false;
-}
-
-async function loadInitialChunksAsync() {
-    refreshChunkStreaming(true);
-    const total = chunkLoadQueue.length;
-    let loaded = 0;
-    while (processNextChunk()) {
-        loaded++;
-        setGameLoading('正在生成世界', `构建区块 ${loaded} / ${total}`, 20 + (total ? loaded / total : 1) * 78);
-        await waitForNextFrame();
-    }
-}
-
-function rebuildChunksAround(x, y, z) {
-    const chunks = new Set();
-    for (const [dx, dy, dz] of [[0, 0, 0], ...NEIGHBOR_DIRECTIONS]) {
-        chunks.add(chunkKey(chunkCoordinate(x + dx), chunkCoordinate(y + dy), chunkCoordinate(z + dz)));
-    }
-    for (const key of chunks) {
-        if (!desiredRenderedChunks.has(key)) continue;
-        const [cx, cy, cz] = parseKey(key);
-        generateTerrainChunk(cx, cz);
-        rebuildChunk(cx, cy, cz);
-    }
-}
-
-function applySavedEdits(encoded) {
-    worldEdits.clear();
-    editOriginalBlocks.clear();
-    for (const edit of decodeWorldEdits(encoded)) {
-        const key = keyOf(edit.x, edit.y, edit.z);
-        worldEdits.set(key, edit.blockType);
-    }
-}
-
-function saveActiveWorld() {
-    if (!activeWorld || !hasWorldStorageConsent()) return false;
-    window.clearTimeout(saveTimer);
-    saveTimer = 0;
-    const worlds = readWorldCollection();
-    const index = worlds.findIndex((world) => world.i === activeWorld.i);
-    if (index < 0) return false;
-    const saved = {
-        i: activeWorld.i,
-        n: activeWorld.n,
-        s: activeWorld.s,
-        m: activeWorld.m,
-        u: Date.now(),
-        e: encodeWorldEdits(),
-        npcs: serializeNpcs(),
-        h: health,
-        f: hunger,
-        p: serializeSurvivalInventory()
-    };
-    worlds[index] = saved;
-    if (!writeWorldCollection(worlds)) {
-        saveIndicator.textContent = '保存失败';
-        return false;
-    }
-    activeWorld = saved;
-    saveIndicator.textContent = `已保存 ${new Date(saved.u).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })}`;
-    return true;
-}
-
-function scheduleWorldSave() {
-    if (!activeWorld) return;
-    saveIndicator.textContent = '有未保存的改动';
-    window.clearTimeout(saveTimer);
-    saveTimer = window.setTimeout(saveActiveWorld, 800);
-}
-
-function setEditedBlock(x, y, z, blockType) {
+function setEditedBlock(x, y, z, blockType, skipBedPair = false) {
     const key = keyOf(x, y, z);
+    if (blockType === 'air' && isProtected(x, y, z)) {
+        if (currentGameMode !== 'creative') return false;
+    }
+    const oldBed = skipBedPair ? null : bedInfo(blockAt(x, y, z));
+    if (oldBed && blockType !== bedType(oldBed.colorId, oldBed.direction, oldBed.part)) {
+        const [dx, dz] = BED_DIRECTIONS[oldBed.direction];
+        const pairX = x + (oldBed.part === 'foot' ? dx : -dx);
+        const pairZ = z + (oldBed.part === 'foot' ? dz : -dz);
+        const pairType = bedType(oldBed.colorId, oldBed.direction, oldBed.part === 'foot' ? 'head' : 'foot');
+        if (blockAt(pairX, y, pairZ) === pairType) {
+            if (currentGameMode !== 'creative' && isProtected(pairX, y, pairZ)) return false;
+            setEditedBlock(pairX, y, pairZ, 'air', true);
+            rebuildChunksAround(pairX, y, pairZ);
+        }
+    }
+    pruneProtection(x, y, z, blockType);
     if (!editOriginalBlocks.has(key)) editOriginalBlocks.set(key, blockAt(x, y, z));
     const original = editOriginalBlocks.get(key);
     if (blockType === original) {
@@ -1230,107 +693,18 @@ function setEditedBlock(x, y, z, blockType) {
         const terrainKey = `${chunkCoordinate(x)},${chunkCoordinate(z)}`;
         terrainChunkBlocks.get(terrainKey)?.add(key);
     }
+    if (!isCommandBlock(blockType)) {
+        commandBlockScripts.delete(key);
+        commandBlockAsts.delete(key);
+        commandBlockErrors.delete(key);
+        commandBlocksRunOnce.delete(key);
+        if (commandBlockEditorKey === key) closeCommandBlockEditor();
+    }
+    protectionFrameRevision++;
     scheduleWorldSave();
+    return true;
 }
 
-async function finishLoadingWorld(world) {
-    try {
-        setGameLoading('正在生成世界', '生成地形高度与生物群系……', 4);
-        activeWorld = {
-            ...world,
-            m: GAME_MODES[world.m] ? world.m : 'creative',
-            e: typeof world.e === 'string' ? world.e : ''
-        };
-        configureTerrainSeed(activeWorld.s);
-        clearDroppedItems();
-        clearNpcs();
-        commandLog.replaceChildren();
-        commandConsole.hidden = true;
-        createInitialWorld();
-        setGameLoading('正在生成世界', '应用已保存的方块改动……', 16);
-        await waitForNextFrame();
-        applySavedEdits(activeWorld.e);
-        await loadInitialChunksAsync();
-        loadSavedNpcs(activeWorld.npcs);
-        worldActive = true;
-        isDead = false;
-        initializeInventoryForWorld(activeWorld);
-        health = Number.isFinite(activeWorld.h) ? Math.max(0.5, Math.min(MAX_HEALTH, activeWorld.h)) : MAX_HEALTH;
-        previousHealth = health;
-        hunger = Number.isFinite(activeWorld.f) ? Math.round(Math.max(0, Math.min(MAX_HUNGER, activeWorld.f)) * 2) / 2 : DEFAULT_HUNGER;
-        nextHealthRegenAt = health < MAX_HEALTH ? performance.now() + HEALTH_REGEN_DELAY_MS : Infinity;
-        healthRegenBurstPending = health < MAX_HEALTH;
-        setGameMode(activeWorld.m, true);
-        deathScreen.hidden = true;
-        game.classList.remove('world-inactive');
-        if (frontEnd) frontEnd.hidden = true;
-        worldControls.hidden = false;
-        saveIndicator.textContent = '已保存';
-        respawnPlayer(false);
-        renderInventory();
-        worldLoading = false;
-        if (gameLoading) gameLoading.hidden = true;
-    } catch (error) {
-        console.error('Blockverse 世界加载失败。', error);
-        worldLoading = false;
-        worldActive = false;
-        activeWorld = null;
-        setGameLoading('世界加载失败', error?.message || '无法生成这个世界。', 100, true);
-    }
-}
-
-function loadWorld(world) {
-    if (!world || worldActive || worldLoading) return;
-    worldLoading = true;
-    setGameLoading('正在生成世界', '准备世界数据……', 0);
-    setStorageStatus(`正在生成“${world.n || '未命名世界'}”…`);
-    requestAnimationFrame(() => finishLoadingWorld(world));
-}
-
-function saveAndExitWorld() {
-    if (!worldActive) return;
-    saveActiveWorld();
-    worldActive = false;
-    keys.clear();
-    stopMining();
-    closeInventory();
-    closeChat();
-    closeSettings();
-    commandConsole.hidden = true;
-    if (document.pointerLockElement === canvas) document.exitPointerLock();
-    faceHighlight.visible = false;
-    deathScreen.hidden = true;
-    worldControls.hidden = true;
-    game.classList.add('world-inactive');
-    clearRenderedWorld();
-    worldBlocks.clear();
-    terrainColumnCache.clear();
-    terrainChunkBlocks.clear();
-    loadedTerrainChunks.clear();
-    worldEdits.clear();
-    editOriginalBlocks.clear();
-    clearDroppedItems();
-    clearNpcs();
-    activeWorld = null;
-    location.href = 'worlds.html';
-}
-
-function createWorldFromForm() {
-    if (!updateStorageAvailability()) return;
-    const worlds = readWorldCollection();
-    const seed = worldSeedInput.value.trim() || randomSeedText();
-    const name = worldNameInput.value.trim() || `世界 ${worlds.length + 1}`;
-    const mode = GAME_MODES[worldModeInput.value] ? worldModeInput.value : 'survival';
-    const world = { i: makeWorldId(), n: name, s: seed, m: mode, u: Date.now(), e: '', npcs: [], h: MAX_HEALTH, f: DEFAULT_HUNGER };
-    worlds.push(world);
-    if (!writeWorldCollection(worlds)) {
-        setStorageStatus('创建失败：浏览器无法写入本地存储，可能是空间不足或权限受限。', true);
-        return;
-    }
-    worldNameInput.value = '';
-    worldSeedInput.value = '';
-    location.href = `game.html?world=${encodeURIComponent(world.i)}`;
-}
 
 function playerCollides(pos) {
     const xs = [pos.x - PLAYER_RADIUS, pos.x + PLAYER_RADIUS];
@@ -1355,6 +729,28 @@ function hasSupportBelow(pos) {
         }
     }
     return false;
+}
+
+function ladderAtPlayer(pos) {
+    for (let x = Math.floor(pos.x - PLAYER_RADIUS); x <= Math.floor(pos.x + PLAYER_RADIUS); x++) {
+        for (let z = Math.floor(pos.z - PLAYER_RADIUS); z <= Math.floor(pos.z + PLAYER_RADIUS); z++) {
+            for (let y = Math.floor(pos.y); y <= Math.floor(pos.y + PLAYER_HEIGHT); y++) {
+                const blockType = blockAt(x, y, z);
+                if (!LADDER_TYPES.includes(blockType)) continue;
+                for (const faceType of ladderFaces(blockType)) {
+                    const bounds = ladderBounds(x, y, z, faceType);
+                    if (pos.x + PLAYER_RADIUS > bounds.minX && pos.x - PLAYER_RADIUS < bounds.maxX
+                        && pos.z + PLAYER_RADIUS > bounds.minZ && pos.z - PLAYER_RADIUS < bounds.maxZ
+                        && pos.y + PLAYER_HEIGHT > bounds.minY && pos.y < bounds.maxY) return faceType;
+                }
+            }
+        }
+    }
+    return null;
+}
+
+function ladderContactAtPlayer(pos) {
+    return ladderAtPlayer(pos) || ladderAtPlayer({ x: pos.x, y: pos.y - 0.06, z: pos.z });
 }
 
 function moveAxis(axis, amount, preventLedgeFall = false, canStepUp = false) {
@@ -1387,16 +783,8 @@ function moveAxis(axis, amount, preventLedgeFall = false, canStepUp = false) {
     return null;
 }
 
-function currentBiome() {
-    const x = Math.floor(player.pos.x);
-    const z = Math.floor(player.pos.z);
-    return terrainColumn(x, z).biome || 'plains';
-}
-
 function updateCoords() {
-    const movementState = player.flying ? '  ·  飞行' : player.sneaking ? '  ·  潜行' : player.sprinting ? '  ·  疾跑' : '';
-    coordsLabel.textContent = `X ${Math.floor(player.pos.x)}  Y ${Math.floor(player.pos.y)}  Z ${Math.floor(player.pos.z)}${movementState}`;
-    biomeLabel.textContent = BIOMES[currentBiome()].label;
+    coordsLabel.textContent = `X ${Math.floor(player.pos.x)}  Y ${Math.floor(player.pos.y)}  Z ${Math.floor(player.pos.z)}`;
 }
 
 function renderHealth() {
@@ -1582,8 +970,24 @@ function killPlayer(reasonZh) {
     deathScreen.hidden = false;
 }
 
+function safeSpawnHeight() {
+    for (const cx of [-1, 0]) for (const cz of [-1, 0]) generateTerrainChunk(cx, cz);
+    let highestSpawnBlock = -1;
+    for (let x = -2; x <= 2; x++) {
+        for (let z = -2; z <= 2; z++) {
+            for (let y = MAX_PLACE_HEIGHT - 1; y > highestSpawnBlock; y--) {
+                if (blockAt(x, y, z) === 'air') continue;
+                highestSpawnBlock = y;
+                break;
+            }
+        }
+    }
+    return Math.max(spawnY, highestSpawnBlock + 4.04);
+}
+
 function respawnPlayer(resetHealth = true) {
-    player.pos.set(SPAWN_X, spawnY, SPAWN_Z);
+    const safeSpawnY = safeSpawnHeight();
+    player.pos.set(SPAWN_X, safeSpawnY, SPAWN_Z);
     player.velocity.set(0, 0, 0);
     player.yaw = Math.PI;
     player.pitch = -0.38;
@@ -1593,8 +997,9 @@ function respawnPlayer(resetHealth = true) {
     player.sneaking = false;
     player.flying = false;
     player.knockback.set(0, 0, 0);
+    player.ladderDetached = false;
     lastPlayerCombatHit = null;
-    fallPeakY = spawnY;
+    fallPeakY = safeSpawnY;
     cameraStepOffset = 0;
     jumpQueuedUntil = 0;
     keys.clear();
@@ -1632,20 +1037,33 @@ function updateDeathState(now) {
 }
 
 function updatePlayer(delta) {
-    if (player.onGround || player.flying) fallPeakY = player.pos.y;
+    if (touchEnabled && !player.flying) player.sneaking = touchSneakEnabled || keys.has(gameSettings.sneakKey);
+    const ladder = player.flying ? null : ladderContactAtPlayer(player.pos);
+    if (!ladder) player.ladderDetached = false;
+    if (ladder && (keys.has('ShiftLeft') || keys.has('ShiftRight') || keys.has(gameSettings.sneakKey) || touchSneakEnabled)
+        && !player.ladderDetached) {
+        player.ladderDetached = true;
+        const [dx, , dz] = LADDER_FACE_BY_TYPE[ladder].normal;
+        player.knockback.x = dx * WALK_SPEED * 1.5;
+        player.knockback.z = dz * WALK_SPEED * 1.5;
+    }
+    const climbing = Boolean(ladder && !player.ladderDetached);
+    if (player.onGround || player.flying || climbing) fallPeakY = player.pos.y;
     else fallPeakY = Math.max(fallPeakY, player.pos.y);
     const forward = new THREE.Vector3(-Math.sin(player.yaw), 0, -Math.cos(player.yaw));
     const right = new THREE.Vector3(Math.cos(player.yaw), 0, -Math.sin(player.yaw));
     const wish = new THREE.Vector3();
-    if (!inventoryOpen && !commandOpen && !settingsOpen) {
+    if (!inventoryOpen && !commandOpen && !settingsOpen && !commandBlockEditorOpen && !nameTagOpen) {
         if (keys.has('KeyW') || keys.has('ArrowUp')) wish.add(forward);
         if (keys.has('KeyS') || keys.has('ArrowDown')) wish.sub(forward);
         if (keys.has('KeyD') || keys.has('ArrowRight')) wish.add(right);
         if (keys.has('KeyA') || keys.has('ArrowLeft')) wish.sub(right);
+        if (touchMove.y) wish.addScaledVector(forward, -touchMove.y);
+        if (touchMove.x) wish.addScaledVector(right, touchMove.x);
     }
     const isMoving = wish.lengthSq() > 0;
     if (isMoving) {
-        wish.normalize();
+        wish.clampLength(0, 1);
         if (player.sprintArmed) {
             player.sprinting = true;
             player.sprintArmed = false;
@@ -1653,11 +1071,12 @@ function updatePlayer(delta) {
     } else if (player.sprinting) {
         player.sprinting = false;
     }
-    const speedMultiplier = player.flying
-        ? (player.sprinting ? SPRINT_SPEED_MULTIPLIER : 1)
+    const sprinting = (player.sprinting || touchSprintEnabled) && !player.sneaking;
+    const speedMultiplier = climbing ? 1 : player.flying
+        ? (sprinting ? SPRINT_SPEED_MULTIPLIER : 1)
         : player.sneaking
             ? SNEAK_SPEED_MULTIPLIER
-            : player.sprinting
+            : sprinting
                 ? SPRINT_SPEED_MULTIPLIER
                 : 1;
     player.velocity.x = wish.x * WALK_SPEED * speedMultiplier + player.knockback.x;
@@ -1668,12 +1087,17 @@ function updatePlayer(delta) {
     const now = performance.now();
     if (player.flying) {
         const flyingUp = keys.has('Space') ? 1 : 0;
-        const flyingDown = keys.has(gameSettings.sneakKey) ? 1 : 0;
+        const flyingDown = keys.has(gameSettings.sneakKey) || touchSneakEnabled ? 1 : 0;
         player.velocity.y = (flyingUp - flyingDown) * FLY_SPEED;
         player.sneaking = false;
         jumpQueuedUntil = 0;
+    } else if (climbing) {
+        const up = keys.has('KeyW') || keys.has('ArrowUp') || keys.has('Space');
+        player.velocity.y = (up ? 1 : -1) * WALK_SPEED;
+        player.sneaking = false;
+        jumpQueuedUntil = 0;
     } else {
-        if (keys.has('Space') && !inventoryOpen && !commandOpen && !settingsOpen) jumpQueuedUntil = now + JUMP_BUFFER_MS;
+        if (keys.has('Space') && !inventoryOpen && !commandOpen && !settingsOpen && !commandBlockEditorOpen && !nameTagOpen) jumpQueuedUntil = now + JUMP_BUFFER_MS;
         if (player.onGround && jumpQueuedUntil >= now) {
             player.velocity.y = JUMP_SPEED;
             player.onGround = false;
@@ -1685,9 +1109,9 @@ function updatePlayer(delta) {
     }
     const wasOnGround = player.onGround;
     player.onGround = false;
-    const preventLedgeFall = !player.flying && player.sneaking && wasOnGround;
-    moveAxis('x', player.velocity.x * delta, preventLedgeFall, wasOnGround);
-    moveAxis('z', player.velocity.z * delta, preventLedgeFall, wasOnGround);
+    const preventLedgeFall = !player.flying && !player.ladderDetached && player.sneaking && wasOnGround;
+    moveAxis('x', player.velocity.x * delta, preventLedgeFall, wasOnGround && !climbing);
+    moveAxis('z', player.velocity.z * delta, preventLedgeFall, wasOnGround && !climbing);
     const verticalAmount = player.velocity.y * delta;
     const landingY = moveAxis('y', verticalAmount);
     if (!wasOnGround && landingY !== null && verticalAmount < 0) {
@@ -1698,13 +1122,10 @@ function updatePlayer(delta) {
     }
     cameraStepOffset += (0 - cameraStepOffset) * Math.min(1, delta * 12);
     if (Math.abs(cameraStepOffset) < 0.001) cameraStepOffset = 0;
-    const eyeHeight = player.sneaking ? SNEAK_EYE_HEIGHT : EYE_HEIGHT;
-    camera.position.set(player.pos.x, player.pos.y + eyeHeight + cameraStepOffset, player.pos.z);
-    camera.rotation.order = 'YXZ';
-    camera.rotation.y = player.yaw;
-    camera.rotation.x = player.pitch;
+    syncCameraToPlayer();
     updateCoords();
 }
+
 
 function firstVoxelBoundaryDistance(position, direction) {
     if (direction > 0) return (Math.floor(position) + 1 - position) / direction;
@@ -1712,7 +1133,11 @@ function firstVoxelBoundaryDistance(position, direction) {
     return Infinity;
 }
 
+const ladderAimBox = new THREE.Box3();
+const ladderAimPoint = new THREE.Vector3();
+
 function getAimHit() {
+    syncCameraToPlayer();
     raycaster.setFromCamera(aimPoint, camera);
     const origin = raycaster.ray.origin;
     const direction = raycaster.ray.direction;
@@ -1735,13 +1160,44 @@ function getAimHit() {
     while (distance <= MAX_REACH) {
         const blockType = blockAt(x, y, z);
         if (blockType !== 'air') {
-            aimHitBlock.x = x;
-            aimHitBlock.y = y;
-            aimHitBlock.z = z;
-            aimHitNormal.set(normalX, normalY, normalZ);
-            aimHit.blockType = blockType;
-            aimHit.distance = distance;
-            return aimHit;
+            let hitDistance = distance;
+            let hitNormal = [normalX, normalY, normalZ];
+            if (LADDER_TYPES.includes(blockType)) {
+                hitDistance = Infinity;
+                for (const faceType of ladderFaces(blockType)) {
+                    const bounds = ladderBounds(x, y, z, faceType);
+                    ladderAimBox.min.set(bounds.minX, bounds.minY, bounds.minZ);
+                    ladderAimBox.max.set(bounds.maxX, bounds.maxY, bounds.maxZ);
+                    const point = raycaster.ray.intersectBox(ladderAimBox, ladderAimPoint);
+                    const faceDistance = point ? origin.distanceTo(point) : Infinity;
+                    if (faceDistance >= hitDistance) continue;
+                    hitDistance = faceDistance;
+                    hitNormal = LADDER_FACE_BY_TYPE[faceType].normal;
+                }
+            } else if (bedInfo(blockType)) {
+                ladderAimBox.min.set(x, y, z);
+                ladderAimBox.max.set(x + 1, y + 0.875, z + 1);
+                const point = raycaster.ray.intersectBox(ladderAimBox, ladderAimPoint);
+                hitDistance = point ? origin.distanceTo(point) : Infinity;
+                if (point) {
+                    const epsilon = 0.0001;
+                    if (Math.abs(point.y - (y + 0.875)) < epsilon) hitNormal = [0, 1, 0];
+                    else if (Math.abs(point.y - y) < epsilon) hitNormal = [0, -1, 0];
+                    else if (Math.abs(point.x - x) < epsilon) hitNormal = [-1, 0, 0];
+                    else if (Math.abs(point.x - (x + 1)) < epsilon) hitNormal = [1, 0, 0];
+                    else if (Math.abs(point.z - z) < epsilon) hitNormal = [0, 0, -1];
+                    else if (Math.abs(point.z - (z + 1)) < epsilon) hitNormal = [0, 0, 1];
+                }
+            }
+            if (hitDistance <= MAX_REACH) {
+                aimHitBlock.x = x;
+                aimHitBlock.y = y;
+                aimHitBlock.z = z;
+                aimHitNormal.set(...hitNormal);
+                aimHit.blockType = blockType;
+                aimHit.distance = hitDistance;
+                return aimHit;
+            }
         }
         if (maxX <= maxY && maxX <= maxZ) {
             x += stepX;
@@ -1773,11 +1229,13 @@ function getNpcByObject(object) {
 }
 
 function getAimNpc() {
+    syncCameraToPlayer();
     raycaster.setFromCamera(aimPoint, camera);
     raycaster.far = MAX_REACH;
     const intersections = raycaster.intersectObjects(npcGroup.children, true);
     const blockHit = getAimHit();
     for (const intersection of intersections) {
+        if (intersection.object.isSprite) continue;
         const npc = getNpcByObject(intersection.object);
         if (!npc || npc.dying || !npc.group.visible || intersection.distance > MAX_REACH) continue;
         if (blockHit && blockHit.distance + 0.02 < intersection.distance) return null;
@@ -1786,22 +1244,6 @@ function getAimNpc() {
     return null;
 }
 
-function updateFaceHighlight() {
-    if (getAimNpc()) {
-        faceHighlight.visible = false;
-        return;
-    }
-    const hit = getAimHit();
-    if (!hit) {
-        faceHighlight.visible = false;
-        return;
-    }
-    faceNormal.copy(hit.normal);
-    faceBlockCenter.set(hit.block.x + 0.5, hit.block.y + 0.5, hit.block.z + 0.5);
-    faceHighlight.position.copy(faceBlockCenter).addScaledVector(faceNormal, 0.502);
-    faceHighlight.quaternion.setFromUnitVectors(faceForward, faceNormal);
-    faceHighlight.visible = true;
-}
 
 function npcCollidesAt(pos) {
     return playerCollides(pos);
@@ -1853,25 +1295,21 @@ function damageNpc(npc, amount, knockback, direction) {
     const horizontal = direction.clone().setY(0);
     if (horizontal.lengthSq() < 0.001) horizontal.set(0, 0, 1);
     horizontal.normalize();
-    npc.velocity.x = horizontal.x * knockback * 5;
-    npc.velocity.z = horizontal.z * knockback * 5;
+    const knockbackSpeed = knockback >= 4 ? knockback * 5.625 : knockback * 5;
+    npc.velocity.x = horizontal.x * knockbackSpeed;
+    npc.velocity.z = horizontal.z * knockbackSpeed;
     npc.velocity.y = Math.max(npc.velocity.y, 2.2 + knockback);
-    npc.knockbackUntil = performance.now() + 260;
+    npc.knockbackUntil = performance.now() + Math.max(260, knockback * 180);
     if (npc.health <= 0) beginNpcDeath(npc, horizontal);
 }
 
 function playerAttackStats() {
     const itemId = activeItemId();
-    const stats = {
-        wooden_axe: [5, 1],
-        wooden_pickaxe: [2, 0.5],
-        stone_axe: [6, 1.25],
-        stone_pickaxe: [3, 0.75]
-    }[itemId] || [1, 0.5];
-    let damage = itemId === 'npc_spawner' ? NPC_MAX_HEALTH * 10 : stats[0];
+    const stats = ATTACK_STATS[itemId] || { damage: 1, knockback: 0.5 };
+    let damage = itemId === 'npc_spawner' ? NPC_MAX_HEALTH * 10 : stats.damage;
     if (player.sprinting) damage *= 1.25;
     if (!player.onGround && !player.flying) damage *= 1.25;
-    return { damage, knockback: stats[1] };
+    return { damage, knockback: stats.knockback };
 }
 
 function attackNpc(npc, now) {
@@ -1905,8 +1343,10 @@ function damagePlayerFromNpc(npc, now) {
 }
 
 function removeNpc(npc) {
+    if (nameTagTarget === npc) closeNameTagEditor();
     const index = npcs.indexOf(npc);
     if (index >= 0) npcs.splice(index, 1);
+    if (npc.nameplate) setNpcName(npc, '');
     npcGroup.remove(npc.group);
     npc.group.traverse((child) => {
         if (child.isMesh) child.geometry?.dispose();
@@ -2060,7 +1500,7 @@ function defaultSurvivalInventory() {
 }
 
 function defaultCreativeInventory() {
-    const bar = ['grass', 'dirt', 'stone', 'bedrock', 'pine_wood', 'pine_planks', 'pine_leaves', null, null, null];
+    const bar = ['grass', 'dirt', 'stone', 'bedrock', 'pine_wood', 'pine_planks', 'pine_leaves', 'white_wool', 'white_bed', 'shears'];
     return {
         v: INVENTORY_VERSION,
         a: bar,
@@ -2072,15 +1512,25 @@ function defaultCreativeInventory() {
 function normalizeInventoryState(state, fallback) {
     if (!state || !Array.isArray(state.a) || !Array.isArray(state.b)) return fallback();
     if (state.v !== INVENTORY_VERSION) return fallback();
+    const migrateColorItem = (itemId) => {
+        if (typeof itemId !== 'string') return itemId;
+        const match = /^(glass|concrete)_(.+)$/.exec(itemId);
+        if (!match) return itemId;
+        const renamed = `${match[2]}_${match[1]}`;
+        return ITEM_DEFINITIONS[renamed] ? renamed : itemId;
+    };
     const validItem = (itemId) => itemId === null || Boolean(ITEM_DEFINITIONS[itemId]);
-    const bar = state.a.slice(0, HOTBAR_SIZE).filter(validItem);
+    const bar = state.a.slice(0, HOTBAR_SIZE).map((itemId) => migrateColorItem(itemId)).map((itemId) => validItem(itemId) ? itemId : null);
     while (bar.length < HOTBAR_SIZE) bar.push(null);
-    const backpack = state.b.slice(0, BACKPACK_SIZE).map((itemId) => validItem(itemId) ? itemId : null);
+    const backpack = state.b.slice(0, BACKPACK_SIZE).map((itemId) => migrateColorItem(itemId)).map((itemId) => validItem(itemId) ? itemId : null);
     while (backpack.length < BACKPACK_SIZE) backpack.push(null);
     const counts = {};
     if (state.q && typeof state.q === 'object') {
         for (const [itemId, count] of Object.entries(state.q)) {
-            if (ITEM_DEFINITIONS[itemId] && Number.isFinite(count) && count > 0) counts[itemId] = Math.floor(count);
+            const migratedId = migrateColorItem(itemId);
+            if (ITEM_DEFINITIONS[migratedId] && Number.isFinite(count) && count > 0) {
+                counts[migratedId] = (counts[migratedId] || 0) + Math.floor(count);
+            }
         }
     }
     return { v: INVENTORY_VERSION, a: bar, b: backpack, q: counts };
@@ -2102,12 +1552,34 @@ function applyInventoryState(state) {
 
 function initializeInventoryForWorld(world) {
     survivalInventoryState = normalizeInventoryState(world.p, defaultSurvivalInventory);
-    creativeInventoryState = defaultCreativeInventory();
+    creativeInventoryState = normalizeInventoryState(world.c, defaultCreativeInventory);
+    if (!creativeInventoryState.b.includes('ladder')) {
+        const emptySlot = creativeInventoryState.b.indexOf(null);
+        if (emptySlot >= 0) creativeInventoryState.b[emptySlot] = 'ladder';
+    }
+    if (!creativeInventoryState.a.includes('command_block') && !creativeInventoryState.b.includes('command_block')) {
+        const emptySlot = creativeInventoryState.b.indexOf(null);
+        if (emptySlot >= 0) creativeInventoryState.b[emptySlot] = 'command_block';
+    }
+    if (!creativeInventoryState.a.includes('name_tag') && !creativeInventoryState.b.includes('name_tag')) {
+        const emptySlot = creativeInventoryState.b.indexOf(null);
+        if (emptySlot >= 0) creativeInventoryState.b[emptySlot] = 'name_tag';
+    }
+    for (const itemId of ['shears', 'sand', 'stone_bricks', 'sandstone', 'red_bricks', 'maple_wood', 'maple_leaves', 'maple_planks', ...CONCRETE_COLORS.flatMap(([colorId]) => [`${colorId}_wool`, `${colorId}_bed`])]) {
+        if (creativeInventoryState.a.includes(itemId) || creativeInventoryState.b.includes(itemId)) continue;
+        const emptySlot = creativeInventoryState.b.indexOf(null);
+        if (emptySlot >= 0) creativeInventoryState.b[emptySlot] = itemId;
+    }
 }
 
 function serializeSurvivalInventory() {
     if (currentGameMode === 'survival') survivalInventoryState = captureInventoryState();
     return survivalInventoryState || defaultSurvivalInventory();
+}
+
+function serializeCreativeInventory() {
+    if (currentGameMode === 'creative') creativeInventoryState = captureInventoryState();
+    return creativeInventoryState || defaultCreativeInventory();
 }
 
 function setGameMode(mode, force = false) {
@@ -2168,8 +1640,14 @@ function reservedCraftingCount(itemId) {
     return craftingSlots.reduce((total, slot) => total + (slot?.itemId === itemId ? slot.count : 0), 0);
 }
 
+function reservedCarriedCount(itemId) {
+    return carriedItem && carriedItem.itemId === itemId && carriedItem.sourceType !== 'creative-catalog'
+        ? carriedItem.count
+        : 0;
+}
+
 function availableItemCount(itemId) {
-    return Math.max(0, (itemCounts.get(itemId) || 0) - reservedCraftingCount(itemId));
+    return Math.max(0, (itemCounts.get(itemId) || 0) - reservedCraftingCount(itemId) - reservedCarriedCount(itemId));
 }
 
 function clearCraftingSlots() {
@@ -2177,14 +1655,16 @@ function clearCraftingSlots() {
     selectedCraftingRecipeId = '';
 }
 
-function addToCrafting(itemId) {
-    if (currentGameMode !== 'survival' || availableItemCount(itemId) <= 0) return;
+function addToCrafting(itemId, amount = 1) {
+    const addCount = Math.min(Math.max(0, amount), availableItemCount(itemId));
+    if (currentGameMode !== 'survival' || addCount <= 0) return false;
     let index = craftingSlots.findIndex((slot) => slot?.itemId === itemId);
     if (index < 0) index = craftingSlots.findIndex((slot) => !slot);
-    if (index < 0) return;
-    if (craftingSlots[index]) craftingSlots[index].count++;
-    else craftingSlots[index] = { itemId, count: 1 };
+    if (index < 0) return false;
+    if (craftingSlots[index]) craftingSlots[index].count += addCount;
+    else craftingSlots[index] = { itemId, count: addCount };
     renderInventory();
+    return true;
 }
 
 function removeFromCrafting(index, removeAll = false) {
@@ -2209,8 +1689,24 @@ function matchingCraftingRecipes() {
     return CRAFTING_RECIPES.filter((recipe) => {
         const recipeKeys = Object.keys(recipe.ingredients).sort();
         return keys.length === recipeKeys.length && keys.every((key, index) =>
-            key === recipeKeys[index] && ingredients[key] === recipe.ingredients[key]);
+            key === recipeKeys[index] && ingredients[key] >= recipe.ingredients[key]);
     });
+}
+
+function consumeCraftingIngredients(recipe) {
+    for (const [itemId, requiredCount] of Object.entries(recipe.ingredients)) {
+        let remaining = requiredCount;
+        for (let index = 0; index < craftingSlots.length && remaining > 0; index++) {
+            const slot = craftingSlots[index];
+            if (slot?.itemId !== itemId) continue;
+            const consumed = Math.min(slot.count, remaining);
+            slot.count -= consumed;
+            remaining -= consumed;
+            if (slot.count <= 0) craftingSlots[index] = null;
+        }
+        if (remaining > 0) return false;
+    }
+    return true;
 }
 
 function craftSelectedRecipe() {
@@ -2222,10 +1718,13 @@ function craftSelectedRecipe() {
     for (const [itemId, count] of Object.entries(recipe.ingredients)) {
         const current = itemCounts.get(itemId) || 0;
         if (current < count) return;
+    }
+    if (!consumeCraftingIngredients(recipe)) return;
+    for (const [itemId, count] of Object.entries(recipe.ingredients)) {
+        const current = itemCounts.get(itemId) || 0;
         itemCounts.set(itemId, current - count);
         removeEmptyItem(itemId);
     }
-    clearCraftingSlots();
     if (!addItemToInventory(recipe.output.itemId, recipe.output.count)) return;
     inventoryStatus.textContent = `已合成 ${recipe.label}。`;
     renderInventory();
@@ -2264,133 +1763,22 @@ function activeItem() {
     return ITEM_DEFINITIONS[activeItemId()] || null;
 }
 
-function heldPixelMaterial(color) {
-    const cacheKey = color.toString(16);
-    if (!heldMaterialCache.has(cacheKey)) {
-        heldMaterialCache.set(cacheKey, new THREE.MeshBasicMaterial({
-            color,
-            depthTest: false,
-            depthWrite: false,
-            fog: false
-        }));
-    }
-    return heldMaterialCache.get(cacheKey);
-}
-
-function loadToolPixels(itemId, item) {
-    if (toolPixelCache.has(itemId) || toolPixelLoads.has(itemId)) return;
-    const load = new Promise((resolve, reject) => {
-        const image = new Image();
-        image.onload = () => {
-            const pixelCanvas = document.createElement('canvas');
-            pixelCanvas.width = 16;
-            pixelCanvas.height = 16;
-            const context = pixelCanvas.getContext('2d', { willReadFrequently: true });
-            context.imageSmoothingEnabled = false;
-            context.clearRect(0, 0, 16, 16);
-            context.drawImage(image, 0, 0, 16, 16);
-            const data = context.getImageData(0, 0, 16, 16).data;
-            const pixels = [];
-            for (let y = 0; y < 16; y++) {
-                for (let x = 0; x < 16; x++) {
-                    const offset = (y * 16 + x) * 4;
-                    if (data[offset + 3] < 128) continue;
-                    pixels.push({
-                        x,
-                        y,
-                        color: (data[offset] << 16) | (data[offset + 1] << 8) | data[offset + 2]
-                    });
-                }
-            }
-            const pivotY = Math.max(...pixels.map((pixel) => pixel.y));
-            const handleEndPixels = pixels.filter((pixel) => pixel.y === pivotY);
-            const pivotX = handleEndPixels.reduce((sum, pixel) => sum + pixel.x, 0) / handleEndPixels.length;
-            const sprite = { pixels, pivotX, pivotY };
-            toolPixelCache.set(itemId, sprite);
-            toolPixelLoads.delete(itemId);
-            resolve(sprite);
-        };
-        image.onerror = reject;
-        image.src = item.icon;
-    });
-    toolPixelLoads.set(itemId, load);
-    load.then(() => {
-        if (activeItemId() !== itemId) return;
-        renderedHeldItemId = '';
-        rebuildHeldItem();
-    }).catch(() => {
-        toolPixelLoads.delete(itemId);
-    });
-}
-
-function rebuildHeldItem() {
-    const itemId = activeItemId() || '';
-    if (renderedHeldItemId === itemId) return;
-    renderedHeldItemId = itemId;
-    while (heldItemRoot.children.length) {
-        heldItemRoot.remove(heldItemRoot.children[0]);
-    }
-    const item = ITEM_DEFINITIONS[itemId];
-    if (!item || !['tool', 'spawner'].includes(item.kind)) {
-        heldItemRoot.visible = false;
-        return;
-    }
-    const sprite = toolPixelCache.get(itemId);
-    if (!sprite) {
-        heldItemRoot.visible = false;
-        loadToolPixels(itemId, item);
-        return;
-    }
-    for (const sourcePixel of sprite.pixels) {
-        const pixel = new THREE.Mesh(heldPixelGeometry, heldPixelMaterial(sourcePixel.color));
-        pixel.position.set(
-            (sourcePixel.x - sprite.pivotX) * HELD_PIXEL_SIZE,
-            (sprite.pivotY - sourcePixel.y) * HELD_PIXEL_SIZE,
-            0
-        );
-        pixel.renderOrder = 1000;
-        heldItemRoot.add(pixel);
-    }
-}
-
-function updateHeldItemAnimation(now) {
-    rebuildHeldItem();
-    const item = activeItem();
-    const shouldShow = worldActive && !inventoryOpen && !commandOpen && !settingsOpen && !isDead && item && ['tool', 'spawner'].includes(item.kind);
-    heldItemRoot.visible = Boolean(shouldShow);
-    if (!shouldShow) return;
-    const moving = keys.has('KeyW') || keys.has('KeyA') || keys.has('KeyS') || keys.has('KeyD');
-    const bob = moving && !player.flying ? Math.sin(now * 0.009) : 0;
-    const swingElapsed = Math.max(0, now - toolSwingStartedAt);
-    const singleSwing = swingElapsed < TOOL_SWING_DURATION_MS
-        ? Math.sin(Math.PI * swingElapsed / TOOL_SWING_DURATION_MS)
-        : 0;
-    const repeatedSwing = miningHeld ? (1 - Math.cos(swingElapsed * 0.022)) * 0.5 : 0;
-    const swing = miningHeld ? repeatedSwing : singleSwing;
-    heldItemRoot.position.set(0.72 + bob * 0.018, -0.78 + Math.abs(bob) * 0.02, -1.3);
-    heldItemRoot.rotation.order = 'XYZ';
-    heldItemRoot.rotation.set(0, 0, swing * 0.82);
-}
-
-function createItemIcon(itemId) {
-    const definition = ITEM_DEFINITIONS[itemId];
-    const icon = document.createElement('span');
-    icon.className = 'item-icon';
-    icon.setAttribute('aria-hidden', 'true');
-    if (!definition) return icon;
-    if (definition.kind === 'tool') icon.classList.add('tool-icon');
-    icon.style.backgroundImage = `url("${definition.icon}")`;
-    return icon;
-}
 
 function positionCarriedItem(clientX, clientY) {
     carriedItemElement.style.left = `${clientX}px`;
     carriedItemElement.style.top = `${clientY}px`;
 }
 
-function setCarriedItem(itemId, sourceType, sourceIndex, clientX = 0, clientY = 0) {
-    carriedItem = { itemId, sourceType, sourceIndex };
-    carriedItemElement.replaceChildren(createItemIcon(itemId));
+function setCarriedItem(itemId, sourceType, sourceIndex, count = 1, clientX = 0, clientY = 0) {
+    carriedItem = { itemId, sourceType, sourceIndex, count };
+    const icon = createItemIcon(itemId);
+    if (count > 1 && sourceType !== 'creative-catalog') {
+        const countElement = document.createElement('span');
+        countElement.className = 'item-count';
+        countElement.textContent = String(count);
+        icon.append(countElement);
+    }
+    carriedItemElement.replaceChildren(icon);
     carriedItemElement.hidden = false;
     positionCarriedItem(clientX, clientY);
     renderInventory();
@@ -2413,8 +1801,30 @@ function returnCarriedItem() {
         renderInventory();
         return true;
     }
+    if (carriedItem.sourceType === 'crafting') {
+        let targetIndex = carriedItem.sourceIndex;
+        if (targetIndex < 0 || targetIndex >= craftingSlots.length
+            || (craftingSlots[targetIndex] && craftingSlots[targetIndex].itemId !== carriedItem.itemId)) {
+            targetIndex = craftingSlots.findIndex((slot) => slot?.itemId === carriedItem.itemId);
+        }
+        if (targetIndex < 0) targetIndex = craftingSlots.findIndex((slot) => !slot);
+        if (targetIndex < 0) {
+            inventoryStatus.textContent = '没有空合成格，无法放回手中的物品。';
+            return false;
+        }
+        if (craftingSlots[targetIndex]) craftingSlots[targetIndex].count += carriedItem.count;
+        else craftingSlots[targetIndex] = { itemId: carriedItem.itemId, count: carriedItem.count };
+        clearCarriedItem();
+        renderInventory();
+        return true;
+    }
     const preferredItems = carriedItem.sourceType === 'hotbar' ? hotbarItems : backpackItems;
     let targetIndex = carriedItem.sourceIndex;
+    if (preferredItems[targetIndex] === carriedItem.itemId) {
+        clearCarriedItem();
+        renderInventory();
+        return true;
+    }
     if (targetIndex < 0 || targetIndex >= preferredItems.length || preferredItems[targetIndex]) {
         targetIndex = preferredItems.findIndex((itemId) => !itemId);
     }
@@ -2434,8 +1844,15 @@ function returnCarriedItem() {
     return true;
 }
 
+function detachCarriedSourceReference() {
+    if (!carriedItem || carriedItem.sourceType === 'creative-catalog' || carriedItem.sourceType === 'crafting') return;
+    const sourceItems = carriedItem.sourceType === 'hotbar' ? hotbarItems : backpackItems;
+    if (sourceItems[carriedItem.sourceIndex] === carriedItem.itemId) sourceItems[carriedItem.sourceIndex] = null;
+}
+
 function handleInventorySlotClick(area, index, event) {
-    if (event.shiftKey) {
+    const isRightClick = event.button === 2;
+    if (event.shiftKey && !isRightClick) {
         if (carriedItem) returnCarriedItem();
         if (area === 'hotbar') moveHotbarItemToBackpack(index);
         else moveBackpackItemToHotbar(index);
@@ -2449,21 +1866,43 @@ function handleInventorySlotClick(area, index, event) {
             clearCarriedItem();
             renderInventory();
         } else if (targetItemId) {
-            setCarriedItem(targetItemId, 'creative-catalog', index, event.clientX, event.clientY);
+            setCarriedItem(targetItemId, 'creative-catalog', index, 1, event.clientX, event.clientY);
         }
         return;
     }
 
     if (!carriedItem) {
         if (!targetItemId) return;
-        items[index] = null;
-        setCarriedItem(targetItemId, area, index, event.clientX, event.clientY);
+        const availableCount = availableItemCount(targetItemId);
+        const takeCount = isRightClick ? 1 : availableCount;
+        if (takeCount <= 0) return;
+        if (takeCount >= availableCount) items[index] = null;
+        setCarriedItem(targetItemId, area, index, takeCount, event.clientX, event.clientY);
+        return;
+    }
+
+    if (isRightClick) {
+        if (targetItemId !== carriedItem.itemId || availableItemCount(targetItemId) <= 0) return;
+        carriedItem.count++;
+        if (availableItemCount(targetItemId) <= 0) items[index] = null;
+        setCarriedItem(carriedItem.itemId, carriedItem.sourceType, carriedItem.sourceIndex,
+            carriedItem.count, event.clientX, event.clientY);
         return;
     }
 
     const placedItemId = carriedItem.itemId;
+    if (targetItemId === placedItemId) {
+        detachCarriedSourceReference();
+        items[index] = placedItemId;
+        clearCarriedItem();
+        renderInventory();
+        scheduleWorldSave();
+        return;
+    }
+    const targetCount = targetItemId ? availableItemCount(targetItemId) : 0;
+    detachCarriedSourceReference();
     items[index] = placedItemId;
-    if (targetItemId) setCarriedItem(targetItemId, area, index, event.clientX, event.clientY);
+    if (targetItemId) setCarriedItem(targetItemId, area, index, targetCount, event.clientX, event.clientY);
     else {
         clearCarriedItem();
         renderInventory();
@@ -2513,8 +1952,77 @@ function moveBackpackItemToHotbar(backpackIndex) {
     scheduleWorldSave();
 }
 
+function itemDescription(itemId) {
+    const item = ITEM_DEFINITIONS[itemId];
+    if (!item) return '';
+    const lines = [item.label];
+    const attack = ATTACK_STATS[itemId];
+    if (attack) {
+        lines.push(`Damage: ${attack.damage}`);
+        lines.push(`Knockback: ${attack.knockback} 格`);
+    }
+    if (item.toolType === 'pickaxe') {
+        const bonus = (blockType) => Math.round((1 / miningTimeMultiplier(item, blockType) - 1) * 100);
+        lines.push(`挖掘效率（石头）: +${bonus('stone')}%`);
+        lines.push(`挖掘效率（泥土／草方块）: +${bonus('dirt')}%`);
+        lines.push('挖掘效率（羊毛）: +10%');
+    }
+    if (item.toolType === 'shears') {
+        lines.push('剪羊毛: 0.25 秒');
+        lines.push('破坏其他物品: +10%');
+    }
+    return lines.join('\n');
+}
+
+function hideItemTooltip() {
+    itemTooltipElement.hidden = true;
+    tooltipItemId = '';
+}
+
+function showItemTooltip(itemId, clientX, clientY) {
+    if (tooltipItemId !== itemId) {
+        const [name, ...details] = itemDescription(itemId).split('\n');
+        const heading = document.createElement('strong');
+        heading.textContent = name;
+        itemTooltipElement.replaceChildren(heading);
+        for (const detail of details) {
+            const line = document.createElement('span');
+            line.textContent = detail;
+            itemTooltipElement.append(line);
+        }
+        tooltipItemId = itemId;
+    }
+    itemTooltipElement.hidden = false;
+    const bounds = itemTooltipElement.getBoundingClientRect();
+    itemTooltipElement.style.left = `${Math.max(8, Math.min(clientX + 16, window.innerWidth - bounds.width - 8))}px`;
+    itemTooltipElement.style.top = `${Math.max(8, Math.min(clientY + 18, window.innerHeight - bounds.height - 8))}px`;
+}
+
+function registerItemTooltip(element, itemId) {
+    if (itemId) element.dataset.itemId = itemId;
+}
+
+function updateItemTooltip(event) {
+    if (!inventoryOpen || !event.target.closest) return hideItemTooltip();
+    const slot = event.target.closest('[data-item-id]');
+    if (!slot || !slot.closest('#inventory-screen, #hotbar')) return hideItemTooltip();
+    showItemTooltip(slot.dataset.itemId, event.clientX, event.clientY);
+}
+
+document.addEventListener('pointerover', updateItemTooltip);
+document.addEventListener('pointermove', updateItemTooltip);
+document.addEventListener('pointerdown', hideItemTooltip);
+document.addEventListener('scroll', hideItemTooltip, true);
+
 function renderHotbar() {
     hotbar.replaceChildren();
+    const inventoryButton = document.createElement('button');
+    inventoryButton.type = 'button';
+    inventoryButton.className = 'touch-inventory-button';
+    inventoryButton.setAttribute('aria-label', '背包与合成');
+    inventoryButton.textContent = '•••';
+    inventoryButton.addEventListener('click', toggleInventory);
+    hotbar.append(inventoryButton);
     for (let index = 0; index < HOTBAR_SIZE; index++) {
         const itemId = hotbarItems[index];
         const availableCount = currentGameMode === 'creative' ? Infinity : availableItemCount(itemId);
@@ -2522,7 +2030,8 @@ function renderHotbar() {
         const slot = document.createElement('button');
         slot.type = 'button';
         slot.className = `slot${index === selectedSlot ? ' selected' : ''}${item ? '' : ' empty'}`;
-        slot.title = item ? item.label : '空物品栏格';
+        registerItemTooltip(slot, item && itemId);
+        slot.setAttribute('aria-label', item ? itemDescription(itemId).replaceAll('\n', '，') : '空物品栏格');
         slot.setAttribute('aria-pressed', String(index === selectedSlot));
         slot.tabIndex = inventoryOpen ? 0 : -1;
         slot.append(createItemIcon(itemId));
@@ -2537,7 +2046,12 @@ function renderHotbar() {
             slot.append(count);
         }
         slot.addEventListener('click', (event) => {
+            if (inventoryOpen) handleInventorySlotClick('hotbar', index, event);
+            else if (touchEnabled) selectSlot(index);
+        });
+        slot.addEventListener('contextmenu', (event) => {
             if (!inventoryOpen) return;
+            event.preventDefault();
             handleInventorySlotClick('hotbar', index, event);
         });
         hotbar.append(slot);
@@ -2553,8 +2067,8 @@ function renderBackpack() {
         const button = document.createElement('button');
         button.type = 'button';
         button.className = `backpack-item${item ? '' : ' empty'}`;
-        button.title = item ? `${item.label}（点击拿起；Shift + 点击移入物品栏）` : '空背包格';
-        button.setAttribute('aria-label', item?.label || '空背包格');
+        registerItemTooltip(button, item && itemId);
+        button.setAttribute('aria-label', item ? itemDescription(itemId).replaceAll('\n', '，') : '空背包格');
         button.append(createItemIcon(itemId));
         if (item && (currentGameMode === 'creative' || availableCount > 1)) {
             const count = document.createElement('span');
@@ -2563,6 +2077,10 @@ function renderBackpack() {
             button.append(count);
         }
         button.addEventListener('click', (event) => {
+            handleInventorySlotClick('backpack', index, event);
+        });
+        button.addEventListener('contextmenu', (event) => {
+            event.preventDefault();
             handleInventorySlotClick('backpack', index, event);
         });
         backpackGrid.append(button);
@@ -2575,7 +2093,7 @@ function renderCrafting() {
         const button = document.createElement('button');
         button.type = 'button';
         button.className = `crafting-slot${craftingSlot ? '' : ' empty'}`;
-        button.title = craftingSlot ? '点击取回 1 个；Shift + 点击全部取回' : '空合成格';
+        registerItemTooltip(button, craftingSlot?.itemId);
         button.append(createItemIcon(craftingSlot?.itemId));
         if (craftingSlot?.count > 1) {
             const count = document.createElement('span');
@@ -2583,13 +2101,36 @@ function renderCrafting() {
             count.textContent = String(craftingSlot.count);
             button.append(count);
         }
-        button.addEventListener('click', (event) => {
-            if (carriedItem) {
-                const itemId = carriedItem.itemId;
-                if (returnCarriedItem()) addToCrafting(itemId);
-            } else {
-                removeFromCrafting(index, event.shiftKey);
+        const handleCraftingSlotClick = (event) => {
+            const isRightClick = event.button === 2;
+            const currentSlot = craftingSlots[index];
+            if (!carriedItem) {
+                if (!currentSlot) return;
+                const takeCount = isRightClick ? 1 : currentSlot.count;
+                currentSlot.count -= takeCount;
+                if (currentSlot.count <= 0) craftingSlots[index] = null;
+                setCarriedItem(currentSlot.itemId, 'crafting', index, takeCount, event.clientX, event.clientY);
+                return;
             }
+            if (isRightClick) {
+                if (currentSlot?.itemId !== carriedItem.itemId || currentSlot.count <= 0) return;
+                currentSlot.count--;
+                carriedItem.count++;
+                if (currentSlot.count <= 0) craftingSlots[index] = null;
+                setCarriedItem(carriedItem.itemId, carriedItem.sourceType, carriedItem.sourceIndex,
+                    carriedItem.count, event.clientX, event.clientY);
+                return;
+            }
+            if (currentSlot && currentSlot.itemId !== carriedItem.itemId) return;
+            if (currentSlot) currentSlot.count += carriedItem.count;
+            else craftingSlots[index] = { itemId: carriedItem.itemId, count: carriedItem.count };
+            clearCarriedItem();
+            renderInventory();
+        };
+        button.addEventListener('click', handleCraftingSlotClick);
+        button.addEventListener('contextmenu', (event) => {
+            event.preventDefault();
+            handleCraftingSlotClick(event);
         });
         craftingGrid.append(button);
     });
@@ -2609,6 +2150,7 @@ function renderCrafting() {
             const button = document.createElement('button');
             button.type = 'button';
             button.className = `crafting-result${recipe.id === selectedCraftingRecipeId ? ' selected' : ''}`;
+            registerItemTooltip(button, recipe.output.itemId);
             button.append(createItemIcon(recipe.output.itemId));
             const label = document.createElement('span');
             label.textContent = recipe.label;
@@ -2624,6 +2166,7 @@ function renderCrafting() {
 }
 
 function renderInventory() {
+    hideItemTooltip();
     renderHotbar();
     renderBackpack();
     renderCrafting();
@@ -2663,6 +2206,8 @@ function renderSettings() {
     verticalDistanceInput.value = String(gameSettings.verticalDistance);
     verticalDistanceValue.value = `${gameSettings.verticalDistance} 区块`;
     transparentBlocksInput.checked = gameSettings.transparentBlocks;
+    touchControlsInput.checked = isPhoneDevice || gameSettings.touchControls;
+    touchControlsInput.disabled = isPhoneDevice;
     const craftHint = craftButton.querySelector('kbd');
     if (craftHint) {
         const craftCodes = Array.isArray(gameSettings.craftKey) ? gameSettings.craftKey : [gameSettings.craftKey];
@@ -2671,7 +2216,7 @@ function renderSettings() {
 }
 
 function openSettings() {
-    if (!worldActive || isDead || settingsOpen) return;
+    if (!worldActive || isDead || settingsOpen || commandBlockEditorOpen || nameTagOpen) return;
     if (inventoryOpen) {
         closeInventory();
         if (inventoryOpen) return;
@@ -2680,6 +2225,7 @@ function openSettings() {
     settingsOpen = true;
     bindingCaptureName = '';
     keys.clear();
+    resetTouchMovement();
     player.sprinting = false;
     player.sprintArmed = false;
     player.sneaking = false;
@@ -2700,6 +2246,10 @@ function closeSettings() {
 
 function applyBinding(code) {
     if (!bindingCaptureName || !code) return false;
+    if (bindingCaptureName === 'placeKey' && code === 'Mouse0') {
+        settingsStatus.textContent = '左键用于挖掘和攻击，请选择其他按键。';
+        return false;
+    }
     if (bindingCaptureName === 'settingsKey') gameSettings.settingsKeys = [code];
     else gameSettings[bindingCaptureName] = code;
     settingsStatus.textContent = `已设为 ${inputLabel(code)}`;
@@ -2709,22 +2259,11 @@ function applyBinding(code) {
     return true;
 }
 
-function applyTransparencySetting() {
-    for (const [blockType, materials] of Object.entries(blockMaterials)) {
-        const alphaTest = BLOCK_DEFINITIONS[blockType].alphaTest || 0;
-        for (const material of new Set(materials)) {
-            material.alphaTest = gameSettings.transparentBlocks ? alphaTest : 0;
-            material.needsUpdate = true;
-        }
-    }
-    for (const key of [...renderedChunkKeys]) disposeRenderedChunk(key);
-    chunkStreamSignature = '';
-    if (worldActive) refreshChunkStreaming(true);
-}
 
 function openInventory() {
-    if (!worldActive || isDead || inventoryOpen || settingsOpen) return;
+    if (!worldActive || isDead || inventoryOpen || settingsOpen || commandBlockEditorOpen || nameTagOpen) return;
     inventoryOpen = true;
+    resetTouchMovement();
     keys.clear();
     player.sprinting = false;
     player.sprintArmed = false;
@@ -2740,6 +2279,7 @@ function openInventory() {
 function closeInventory() {
     if (!inventoryOpen) return;
     if (!returnCarriedItem()) return;
+    hideItemTooltip();
     clearCraftingSlots();
     inventoryOpen = false;
     inventoryScreen.hidden = true;
@@ -2754,14 +2294,67 @@ function toggleInventory() {
 
 function placeBlock(hit) {
     const item = activeItem();
-    if (!hit || !item || item.kind !== 'block') return;
-    if (currentGameMode === 'survival' && (itemCounts.get(activeItemId()) || 0) <= 0) return;
+    if (!hit || !item || item.kind !== 'block') return false;
+    if (currentGameMode === 'survival' && (itemCounts.get(activeItemId()) || 0) <= 0) return false;
     const x = hit.block.x + hit.normal.x;
     const y = hit.block.y + hit.normal.y;
     const z = hit.block.z + hit.normal.z;
+    if (!inWorldXZ(x, z) || y < 0 || y >= MAX_PLACE_HEIGHT) return false;
+    if (blockAt(x, y, z) !== 'air' || wouldBlockPlayer(x, y, z)) return false;
+    if (!setEditedBlock(x, y, z, item.blockType)) return false;
+    rebuildChunksAround(x, y, z);
+    consumeActiveBlock();
+    return true;
+}
+
+function placeBed(hit) {
+    const item = activeItem();
+    if (!hit || item?.kind !== 'bed') return false;
+    if (currentGameMode === 'survival' && (itemCounts.get(activeItemId()) || 0) <= 0) return false;
+    const x = hit.block.x + hit.normal.x;
+    const y = hit.block.y + hit.normal.y;
+    const z = hit.block.z + hit.normal.z;
+    syncCameraToPlayer();
+    const facing = new THREE.Vector3();
+    camera.getWorldDirection(facing);
+    const preferredDirection = Math.abs(facing.x) > Math.abs(facing.z)
+        ? (facing.x > 0 ? 0 : 1) : (facing.z > 0 ? 2 : 3);
+    if (!inWorldXZ(x, z) || y < 0 || y >= MAX_PLACE_HEIGHT || blockAt(x, y, z) !== 'air'
+        || wouldBlockPlayer(x, y, z)) return false;
+    const directions = [preferredDirection, ...BED_DIRECTIONS.map((_, index) => index).filter((index) => index !== preferredDirection)];
+    const direction = directions.find((index) => {
+        const [dx, dz] = BED_DIRECTIONS[index];
+        return inWorldXZ(x + dx, z + dz) && blockAt(x + dx, y, z + dz) === 'air'
+            && !wouldBlockPlayer(x + dx, y, z + dz);
+    });
+    if (direction === undefined) return false;
+    const [dx, dz] = BED_DIRECTIONS[direction];
+    const headX = x + dx;
+    const headZ = z + dz;
+    setEditedBlock(x, y, z, bedType(item.colorId, direction, 'foot'));
+    setEditedBlock(headX, y, headZ, bedType(item.colorId, direction, 'head'));
+    rebuildChunksAround(x, y, z);
+    rebuildChunksAround(headX, y, headZ);
+    consumeActiveBlock();
+    return true;
+}
+
+function placeLadder(hit) {
+    if (!hit || !isSolidAt(hit.block.x, hit.block.y, hit.block.z)) return;
+    const [dx, dy, dz] = [hit.normal.x, hit.normal.y, hit.normal.z];
+    if (dy || (!dx && !dz)) return;
+    if (currentGameMode === 'survival' && (itemCounts.get('ladder') || 0) <= 0) return;
+    const x = hit.block.x + dx;
+    const y = hit.block.y;
+    const z = hit.block.z + dz;
     if (!inWorldXZ(x, z) || y < 0 || y >= MAX_PLACE_HEIGHT) return;
-    if (blockAt(x, y, z) !== 'air' || wouldBlockPlayer(x, y, z)) return;
-    setEditedBlock(x, y, z, item.blockType);
+    const currentType = blockAt(x, y, z);
+    if (currentType !== 'air' && !LADDER_TYPES.includes(currentType)) return;
+    const faceType = dx > 0 ? 'ladder_east' : dx < 0 ? 'ladder_west' : dz > 0 ? 'ladder_south' : 'ladder_north';
+    const currentMask = LADDER_MASK_BY_TYPE[currentType] || 0;
+    const nextMask = currentMask | LADDER_MASK_BY_TYPE[faceType];
+    if (nextMask === currentMask) return;
+    setEditedBlock(x, y, z, LADDER_TYPE_BY_MASK[nextMask]);
     rebuildChunksAround(x, y, z);
     consumeActiveBlock();
 }
@@ -2782,21 +2375,65 @@ function spawnNpcFromHit(hit) {
     return true;
 }
 
+function openNameTagEditor(npc) {
+    if (!npc || npc.dying || nameTagOpen || !worldActive || isDead) return false;
+    if (currentGameMode === 'survival' && (itemCounts.get('name_tag') || 0) <= 0) return false;
+    nameTagTarget = npc;
+    nameTagOpen = true;
+    nameTagInput.value = npc.name;
+    nameTagStatus.textContent = '';
+    nameTagEditor.hidden = false;
+    keys.clear();
+    resetTouchMovement();
+    stopMining();
+    if (document.pointerLockElement === canvas) document.exitPointerLock();
+    nameTagInput.focus();
+    return true;
+}
+
+function closeNameTagEditor() {
+    if (!nameTagOpen) return;
+    nameTagOpen = false;
+    nameTagTarget = null;
+    nameTagEditor.hidden = true;
+    nameTagInput.blur();
+}
+
+function saveNameTag() {
+    const name = normalizeNpcName(nameTagInput.value);
+    if (!name) {
+        nameTagStatus.textContent = '请输入名字。';
+        return;
+    }
+    if (!nameTagTarget || !npcs.includes(nameTagTarget) || nameTagTarget.dying || activeItemId() !== 'name_tag') {
+        closeNameTagEditor();
+        return;
+    }
+    setNpcName(nameTagTarget, name);
+    consumeActiveBlock();
+    scheduleWorldSave();
+    closeNameTagEditor();
+}
+
 function useActiveItem(hit) {
     const item = activeItem();
-    if (!item) return false;
-    if (item.kind === 'food') return consumeActiveFood();
-    if (item.kind === 'spawner') return spawnNpcFromHit(hit);
-    if (item.kind === 'block') {
-        placeBlock(hit);
+    if (item?.kind === 'name_tag') return openNameTagEditor(getAimNpc());
+    if (item?.kind === 'food') return consumeActiveFood();
+    // Use the same voxel hit as the crosshair/mining, including while chunk meshes rebuild.
+    if (isCommandBlock(hit?.blockType)) {
+        openCommandBlockEditor(hit.block);
         return true;
     }
+    if (!item) return false;
+    if (item.kind === 'protection') return useProtectionWand(hit);
+    if (item.kind === 'spawner') return spawnNpcFromHit(hit);
+    if (item.kind === 'ladder') return placeLadder(hit);
+    if (item.kind === 'bed') return placeBed(hit);
+    if (item.kind === 'block') return placeBlock(hit);
     return false;
 }
 
 const dropGeometry = new THREE.BoxGeometry(0.28, 0.28, 0.28);
-const itemDropGeometry = new THREE.PlaneGeometry(0.42, 0.42);
-const itemDropMaterials = new Map();
 
 function dropBaseYAt(x, y, z) {
     let supportY = y - 1;
@@ -2807,7 +2444,7 @@ function dropBaseYAt(x, y, z) {
 function spawnBlockDrop(blockType, x, y, z) {
     if (!ITEM_DEFINITIONS[blockType]) return;
     const materials = blockMaterials[blockType];
-    const mesh = new THREE.Mesh(dropGeometry, [materials[0], materials[1], materials[2], materials[3], materials[4], materials[4]]);
+    const mesh = new THREE.Mesh(dropGeometry, [materials[0], materials[1], materials[2], materials[3], materials[4], materials[5] || materials[4]]);
     const baseY = dropBaseYAt(x, y, z);
     mesh.position.set(x + 0.5, baseY, z + 0.5);
     mesh.rotation.set(0.16, Math.random() * Math.PI * 2, -0.1);
@@ -2815,26 +2452,15 @@ function spawnBlockDrop(blockType, x, y, z) {
     droppedItems.push({ mesh, itemId: blockType, baseY, phase: Math.random() * Math.PI * 2 });
 }
 
-function itemDropMaterial(itemId) {
-    if (!itemDropMaterials.has(itemId)) {
-        itemDropMaterials.set(itemId, new THREE.MeshBasicMaterial({
-            map: loadTexture(ITEM_DEFINITIONS[itemId].icon),
-            transparent: true,
-            alphaTest: 0.1,
-            depthWrite: false,
-            side: THREE.DoubleSide,
-            fog: false
-        }));
-    }
-    return itemDropMaterials.get(itemId);
-}
 
 function spawnItemDrop(itemId, x, y, z) {
     if (!ITEM_DEFINITIONS[itemId]) return;
     const mesh = new THREE.Group();
     const material = itemDropMaterial(itemId);
     for (const rotationY of [0, Math.PI / 2]) {
-        const plane = new THREE.Mesh(itemDropGeometry, material);
+        const item = ITEM_DEFINITIONS[itemId];
+        const geometry = item.atlasTile === undefined ? itemDropGeometry : fabricDropGeometry(item.atlasTile);
+        const plane = new THREE.Mesh(geometry, material);
         plane.rotation.y = rotationY;
         mesh.add(plane);
     }
@@ -2867,31 +2493,106 @@ function updateDroppedItems(delta, now) {
     }
 }
 
+function detachLaddersFromWall(x, y, z, createDrop) {
+    for (const faceType of LADDER_FACE_TYPES) {
+        const [dx, , dz] = LADDER_FACE_BY_TYPE[faceType].normal;
+        const ladderX = x + dx;
+        const ladderZ = z + dz;
+        const currentType = blockAt(ladderX, y, ladderZ);
+        const faceMask = LADDER_MASK_BY_TYPE[faceType];
+        const currentMask = LADDER_MASK_BY_TYPE[currentType] || 0;
+        if (!(currentMask & faceMask)) continue;
+        if (currentGameMode !== 'creative' && isProtected(ladderX, y, ladderZ, faceType)) continue;
+        const remainingMask = currentMask & ~faceMask;
+        if (!setEditedBlock(ladderX, y, ladderZ, remainingMask ? LADDER_TYPE_BY_MASK[remainingMask] : 'air')) continue;
+        rebuildChunksAround(ladderX, y, ladderZ);
+        if (createDrop) spawnItemDrop('ladder', ladderX, y, ladderZ);
+    }
+}
+
 function removeBlock(hit, createDrop = currentGameMode === 'survival') {
     if (!hit) return;
     const blockType = blockAt(hit.block.x, hit.block.y, hit.block.z);
     if (blockType === 'air') return;
+    const bed = bedInfo(blockType);
+    if (bed) {
+        const [dx, dz] = BED_DIRECTIONS[bed.direction];
+        const pairX = hit.block.x + (bed.part === 'foot' ? dx : -dx);
+        const pairZ = hit.block.z + (bed.part === 'foot' ? dz : -dz);
+        const pairType = bedType(bed.colorId, bed.direction, bed.part === 'foot' ? 'head' : 'foot');
+        const hasPair = blockAt(pairX, hit.block.y, pairZ) === pairType;
+        if (currentGameMode !== 'creative' && (isProtected(hit.block.x, hit.block.y, hit.block.z)
+            || (hasPair && isProtected(pairX, hit.block.y, pairZ)))) return;
+        setEditedBlock(hit.block.x, hit.block.y, hit.block.z, 'air');
+        rebuildChunksAround(hit.block.x, hit.block.y, hit.block.z);
+        detachLaddersFromWall(hit.block.x, hit.block.y, hit.block.z, createDrop);
+        if (hasPair) {
+            detachLaddersFromWall(pairX, hit.block.y, pairZ, createDrop);
+        }
+        if (createDrop) spawnItemDrop(`${bed.colorId}_bed`, hit.block.x, hit.block.y, hit.block.z);
+        return;
+    }
     const heldItem = activeItem();
     const usedAxe = heldItem && heldItem.kind === 'tool' && heldItem.toolType === 'axe';
-    setEditedBlock(hit.block.x, hit.block.y, hit.block.z, 'air');
+    let nextType = 'air';
+    if (LADDER_TYPES.includes(blockType)) {
+        const faceType = ladderFaceFromNormal(blockType, hit.normal) || ladderFaces(blockType)[0];
+        if (currentGameMode !== 'creative' && isProtected(hit.block.x, hit.block.y, hit.block.z, faceType)) return;
+        const nextMask = LADDER_MASK_BY_TYPE[blockType] & ~LADDER_MASK_BY_TYPE[faceType];
+        nextType = nextMask ? LADDER_TYPE_BY_MASK[nextMask] : 'air';
+    } else if (currentGameMode !== 'creative' && isProtected(hit.block.x, hit.block.y, hit.block.z)) {
+        return;
+    }
+    if (!setEditedBlock(hit.block.x, hit.block.y, hit.block.z, nextType)) return;
     rebuildChunksAround(hit.block.x, hit.block.y, hit.block.z);
-    if (createDrop && (blockType !== 'stone' || hasStoneDropTool())) {
+    if (createDrop && LADDER_TYPES.includes(blockType)) {
+        spawnItemDrop('ladder', hit.block.x, hit.block.y, hit.block.z);
+    } else if (createDrop && !isCommandBlock(blockType) && (blockType !== 'stone' || hasStoneDropTool())) {
         spawnBlockDrop(blockType, hit.block.x, hit.block.y, hit.block.z);
     }
     if (createDrop && blockType === 'pine_leaves' && usedAxe && Math.random() < 1 / 3) {
         spawnItemDrop('apple', hit.block.x, hit.block.y, hit.block.z);
     }
+    if (!LADDER_TYPES.includes(blockType)) {
+        detachLaddersFromWall(hit.block.x, hit.block.y, hit.block.z, createDrop);
+    }
+}
+
+function useProtectionWand(hit) {
+    if (activeItemId() !== 'protection_wand' || currentGameMode !== 'creative') return false;
+    if (!hit) return true;
+    normalizeLadderProtection(hit.block.x, hit.block.y, hit.block.z, hit.blockType);
+    const faceType = LADDER_TYPES.includes(hit.blockType) ? ladderFaceFromNormal(hit.blockType, hit.normal) : null;
+    const key = keyOf(hit.block.x, hit.block.y, hit.block.z);
+    const oldMask = protectedBlocks.get(key);
+    if (faceType) {
+        const mask = (oldMask || 0) ^ LADDER_MASK_BY_TYPE[faceType];
+        if (mask) protectedBlocks.set(key, mask);
+        else protectedBlocks.delete(key);
+    } else if (oldMask === undefined) protectedBlocks.set(key, 0);
+    else protectedBlocks.delete(key);
+    protectionFrameRevision++;
+    inventoryStatus.textContent = isProtected(hit.block.x, hit.block.y, hit.block.z, faceType)
+        ? '方块已保护。' : '方块保护已解除。';
+    addChatMessage(inventoryStatus.textContent);
+    scheduleWorldSave();
+    return true;
+}
+
+function miningTimeMultiplier(item, blockType) {
+    if (!item || item.kind !== 'tool') return 1;
+    const isWood = /^(pine|maple)_(wood|planks|leaves)$/.test(blockType) || Boolean(bedInfo(blockType));
+    const isSoil = blockType === 'dirt' || blockType === 'grass';
+    if (item.toolType === 'shears') return blockType.endsWith('_wool') ? 0.2 : 1 / 1.1;
+    if (item.toolType === 'axe' && isWood) return item.tier === 'stone' ? 0.7 : 0.8;
+    if (item.toolType === 'pickaxe' && blockType.endsWith('_wool')) return 1 / 1.1;
+    if (item.toolType === 'pickaxe' && ['stone', 'stone_bricks', 'sandstone', 'red_bricks'].includes(blockType)) return item.tier === 'stone' ? 0.7 : 0.85;
+    if (item.toolType === 'pickaxe' && isSoil) return item.tier === 'stone' ? 0.7 : 0.8;
+    return 1;
 }
 
 function miningMultiplier(blockType) {
-    const item = activeItem();
-    if (!item || item.kind !== 'tool') return 1;
-    const isWood = blockType === 'pine_wood' || blockType === 'pine_planks' || blockType === 'pine_leaves';
-    const isSoil = blockType === 'dirt' || blockType === 'grass';
-    if (item.toolType === 'axe' && isWood) return item.tier === 'stone' ? 0.7 : 0.8;
-    if (item.toolType === 'pickaxe' && blockType === 'stone') return item.tier === 'stone' ? 0.7 : 0.85;
-    if (item.toolType === 'pickaxe' && isSoil) return item.tier === 'stone' ? 0.7 : 0.8;
-    return 1;
+    return miningTimeMultiplier(activeItem(), blockType);
 }
 
 function hasStoneDropTool() {
@@ -2913,18 +2614,10 @@ function resetMiningTarget() {
     crackPlane.visible = false;
 }
 
-function updateCrackOverlay(hit, progress) {
-    const stage = Math.min(9, Math.floor(progress * 10));
-    crackMaterial.map = crackTextures[stage];
-    faceNormal.copy(hit.normal);
-    faceBlockCenter.set(hit.block.x + 0.5, hit.block.y + 0.5, hit.block.z + 0.5);
-    crackPlane.position.copy(faceBlockCenter).addScaledVector(faceNormal, 0.504);
-    crackPlane.quaternion.setFromUnitVectors(faceForward, faceNormal);
-    crackPlane.visible = true;
-}
 
 function updateMining(now) {
-    if (currentGameMode !== 'survival' || !miningHeld || inventoryOpen || commandOpen || settingsOpen || isDead || document.pointerLockElement !== canvas) {
+    if (currentGameMode !== 'survival' || !miningHeld || inventoryOpen || commandOpen || settingsOpen || commandBlockEditorOpen || isDead
+        || (document.pointerLockElement !== canvas && touchMiningPointerId === null)) {
         if (miningHeld) resetMiningTarget();
         return;
     }
@@ -2956,13 +2649,6 @@ function updateMining(now) {
     }
 }
 
-function resize() {
-    const width = canvas.clientWidth || window.innerWidth;
-    const height = canvas.clientHeight || window.innerHeight;
-    renderer.setSize(width, height, false);
-    camera.aspect = width / Math.max(1, height);
-    camera.updateProjectionMatrix();
-}
 
 let chatHideTimer = 0;
 
@@ -2977,8 +2663,155 @@ function addChatMessage(message, isError = false) {
     if (!commandOpen) chatHideTimer = window.setTimeout(() => { commandConsole.hidden = true; }, 5000);
 }
 
+function compileCommandBlock(key, source, preserveOnError = false) {
+    if (!commandRuntime || !source.trim()) {
+        commandBlockAsts.delete(key);
+        return !source.trim();
+    }
+    try {
+        commandBlockAsts.set(key, commandRuntime.parse(source));
+        commandBlockErrors.delete(key);
+        return true;
+    } catch (error) {
+        if (!preserveOnError) commandBlockAsts.delete(key);
+        commandBlockErrors.set(key, error.message);
+        return false;
+    }
+}
+
+function openCommandBlockEditor(block) {
+    if (!worldActive || isDead || settingsOpen || inventoryOpen || commandOpen) return;
+    commandBlockEditorOpen = true;
+    commandBlockEditorKey = keyOf(block.x, block.y, block.z);
+    commandBlockTrigger.value = blockAt(block.x, block.y, block.z) === 'command_block_once' ? 'once' : 'repeat';
+    commandBlockSource.value = commandBlockScripts.get(commandBlockEditorKey) || '';
+    commandBlockStatus.textContent = commandBlockErrors.get(commandBlockEditorKey) || '选择触发方式后点击“保存代码”。';
+    commandBlockEditor.hidden = false;
+    keys.clear();
+    resetTouchMovement();
+    stopMining();
+    if (document.pointerLockElement === canvas) document.exitPointerLock();
+    commandBlockSource.focus();
+}
+
+function closeCommandBlockEditor() {
+    if (!commandBlockEditorOpen) return;
+    commandBlockEditorOpen = false;
+    commandBlockEditorKey = null;
+    commandBlockEditor.hidden = true;
+    commandBlockImport.value = '';
+}
+
+function saveCommandBlockSource() {
+    if (!commandBlockEditorOpen || !commandBlockEditorKey) return;
+    const source = commandBlockSource.value;
+    if (source.length > 100_000) {
+        commandBlockStatus.textContent = '代码不能超过 100000 个字符。';
+        return;
+    }
+    if (!commandRuntime) {
+        commandBlockStatus.textContent = '解释器还未加载完成。';
+        return;
+    }
+    if (!compileCommandBlock(commandBlockEditorKey, source, true)) {
+        commandBlockStatus.textContent = commandBlockErrors.get(commandBlockEditorKey) || '语法错误';
+        return;
+    }
+    const [x, y, z] = parseKey(commandBlockEditorKey);
+    const blockType = commandBlockTrigger.value === 'once' ? 'command_block_once' : 'command_block';
+    if (!isCommandBlock(blockAt(x, y, z))) {
+        commandBlockStatus.textContent = '命令方块已不存在。';
+        return;
+    }
+    if (blockAt(x, y, z) !== blockType) {
+        // A placed command block replaces air, including after reloading a building world.
+        if (!editOriginalBlocks.has(commandBlockEditorKey)) editOriginalBlocks.set(commandBlockEditorKey, 'air');
+        setEditedBlock(x, y, z, blockType);
+        rebuildChunksAround(x, y, z);
+    }
+    if (source.trim()) commandBlockScripts.set(commandBlockEditorKey, source);
+    else commandBlockScripts.delete(commandBlockEditorKey);
+    if (blockType === 'command_block_once') commandBlocksRunOnce.add(commandBlockEditorKey);
+    else commandBlocksRunOnce.delete(commandBlockEditorKey);
+    commandBlockStatus.textContent = blockType === 'command_block_once'
+        ? '已保存：下次进入世界时运行一次。'
+        : '已保存：代码每 0.2 秒从头运行一次。';
+    scheduleWorldSave();
+}
+
+function commandBlockWorldAdapter() {
+    const validPosition = (pos) => Number.isSafeInteger(pos.x) && Number.isSafeInteger(pos.y)
+        && Number.isSafeInteger(pos.z) && inWorldXZ(pos.x, pos.z) && pos.y >= 0 && pos.y < MAX_PLACE_HEIGHT;
+    return {
+        getPlayers: () => [{ id: 'local' }],
+        getPlayerPosition: (id) => {
+            if (id !== undefined && id !== 'local') throw new Error('玩家不存在');
+            return { x: Math.floor(player.pos.x), y: Math.floor(player.pos.y - 0.01), z: Math.floor(player.pos.z) };
+        },
+        setBlock: (pos, blockType) => {
+            if (!validPosition(pos) || !BLOCK_DEFINITIONS[blockType]) return false;
+            const key = keyOf(pos.x, pos.y, pos.z);
+            if (blockAt(pos.x, pos.y, pos.z) === blockType) return true;
+            if (currentGameMode !== 'creative' && isProtected(pos.x, pos.y, pos.z)) return false;
+            if (!setEditedBlock(pos.x, pos.y, pos.z, blockType)) return false;
+            commandBlockDirty.add(key);
+            return true;
+        },
+        getBlockPositions: (blockType) => {
+            if (!BLOCK_DEFINITIONS[blockType]) return [];
+            const positions = new Map();
+            for (const [key, type] of worldEdits) if (type === blockType) positions.set(key, parseKey(key));
+            for (const [key, type] of worldBlocks) {
+                if (type === blockType && !worldEdits.has(key)) positions.set(key, parseKey(key));
+            }
+            return [...positions.values()].map(([x, y, z]) => ({ x, y, z }));
+        },
+        removeBlock: (pos) => {
+            if (!validPosition(pos)) return false;
+            const key = keyOf(pos.x, pos.y, pos.z);
+            if (blockAt(pos.x, pos.y, pos.z) === 'air' && !worldEdits.has(key)) return false;
+            if (!setEditedBlock(pos.x, pos.y, pos.z, 'air')) return false;
+            commandBlockDirty.add(key);
+            return true;
+        },
+        sendMessage: (message) => addChatMessage(message)
+    };
+}
+
+function runCommandBlockTick() {
+    if (!worldActive || worldLoading || !commandRuntime || !commandBlockAsts.size) return;
+    const world = commandBlockWorldAdapter();
+    for (const [key, ast] of commandBlockAsts) {
+        const blockType = worldEdits.get(key);
+        if (!isCommandBlock(blockType)) continue;
+        if (blockType === 'command_block_once') {
+            if (commandBlocksRunOnce.has(key)) continue;
+            commandBlocksRunOnce.add(key);
+        }
+        try {
+            new commandRuntime.OmgInterpreter({
+                modules: { blockverse: commandRuntime.createBlockverseModule(world) },
+                maxSteps: 10_000,
+                maxContainerItems: 10_000,
+                output: (text) => { if (text.trim()) addChatMessage(text.trimEnd()); }
+            }).run(ast);
+            commandBlockErrors.delete(key);
+        } catch (error) {
+            if (commandBlockErrors.get(key) !== error.message) {
+                commandBlockErrors.set(key, error.message);
+                addChatMessage(`Command Block ${key}: ${error.message}`, true);
+            }
+        }
+    }
+    for (const key of commandBlockDirty) {
+        const [x, y, z] = parseKey(key);
+        rebuildChunksAround(x, y, z);
+    }
+    commandBlockDirty.clear();
+}
+
 function openChat(prefill = '') {
-    if (!worldActive || isDead || inventoryOpen || settingsOpen) return;
+    if (!worldActive || isDead || inventoryOpen || settingsOpen || commandBlockEditorOpen || nameTagOpen) return;
     commandOpen = true;
     keys.clear();
     stopMining();
@@ -3086,20 +2919,203 @@ function submitChatInput() {
     }
 }
 
+function syncTouchControls() {
+    const enabled = isPhoneDevice || gameSettings.touchControls;
+    if (touchEnabled === enabled) return;
+    if (!enabled) resetTouchMovement();
+    touchEnabled = enabled;
+    game.classList.toggle('touch-enabled', enabled);
+    renderHotbar();
+}
+
+function resetTouchMovement() {
+    touchMove.x = 0;
+    touchMove.y = 0;
+    touchJoystickPointerId = null;
+    touchJoystickKnob.style.transform = '';
+    keys.delete('Space');
+    touchLookPointerId = null;
+    touchLookStart = null;
+    window.clearTimeout(touchHoldTimer);
+    touchHoldTimer = 0;
+    touchMiningPointerId = null;
+    touchSneakEnabled = false;
+    touchSprintEnabled = false;
+    touchSneakButton.setAttribute('aria-pressed', 'false');
+    touchSprintButton.setAttribute('aria-pressed', 'false');
+    aimPoint.set(0, 0);
+    stopMining();
+}
+
+function setPointerAim(x, y) {
+    const rect = canvas.getBoundingClientRect();
+    aimPoint.set((x - rect.left) / rect.width * 2 - 1, 1 - (y - rect.top) / rect.height * 2);
+}
+
+function setupTouchControls() {
+    syncTouchControls();
+    touchJoystick.addEventListener('pointerdown', (event) => {
+        if (!touchEnabled || !worldActive || isDead || inventoryOpen || settingsOpen || commandOpen || commandBlockEditorOpen || nameTagOpen || touchJoystickPointerId !== null) return;
+        event.preventDefault();
+        touchJoystickPointerId = event.pointerId;
+        touchJoystick.setPointerCapture(event.pointerId);
+        updateTouchJoystick(event);
+    });
+    const updateTouchJoystick = (event) => {
+        if (event.pointerId !== touchJoystickPointerId) return;
+        const rect = touchJoystick.getBoundingClientRect();
+        const radius = rect.width * 0.35;
+        const dx = event.clientX - (rect.left + rect.width / 2);
+        const dy = event.clientY - (rect.top + rect.height / 2);
+        const scale = Math.min(1, radius / Math.max(1, Math.hypot(dx, dy)));
+        touchMove.x = dx * scale / radius;
+        touchMove.y = dy * scale / radius;
+        touchJoystickKnob.style.transform = `translate(${dx * scale}px, ${dy * scale}px)`;
+    };
+    touchJoystick.addEventListener('pointermove', updateTouchJoystick);
+    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+        touchJoystick.addEventListener(type, (event) => {
+            if (event.pointerId !== touchJoystickPointerId) return;
+            touchJoystickPointerId = null;
+            touchMove.x = touchMove.y = 0;
+            touchJoystickKnob.style.transform = '';
+        });
+    }
+    touchSprintButton.addEventListener('click', () => {
+        if (!touchEnabled || !worldActive || isDead || inventoryOpen || settingsOpen || commandBlockEditorOpen || nameTagOpen) return;
+        touchSprintEnabled = !touchSprintEnabled;
+        if (touchSprintEnabled) touchSneakEnabled = false;
+        touchSprintButton.setAttribute('aria-pressed', String(touchSprintEnabled));
+        touchSneakButton.setAttribute('aria-pressed', String(touchSneakEnabled));
+    });
+    touchSneakButton.addEventListener('click', () => {
+        if (!touchEnabled || !worldActive || isDead || inventoryOpen || settingsOpen || commandBlockEditorOpen || nameTagOpen) return;
+        touchSneakEnabled = !touchSneakEnabled;
+        if (touchSneakEnabled) touchSprintEnabled = false;
+        touchSneakButton.setAttribute('aria-pressed', String(touchSneakEnabled));
+        touchSprintButton.setAttribute('aria-pressed', String(touchSprintEnabled));
+    });
+    let jumpPointerId = null;
+    touchJumpButton.addEventListener('pointerdown', (event) => {
+        if (!touchEnabled || !worldActive || isDead || inventoryOpen || settingsOpen || commandBlockEditorOpen || nameTagOpen || jumpPointerId !== null) return;
+        event.preventDefault();
+        jumpPointerId = event.pointerId;
+        touchJumpButton.setPointerCapture(event.pointerId);
+        keys.add('Space');
+        const now = performance.now();
+        jumpQueuedUntil = now + JUMP_BUFFER_MS;
+        if (currentGameMode === 'creative' && !ladderContactAtPlayer(player.pos)) {
+            if (now - lastSpaceTapAt <= DOUBLE_SPACE_WINDOW_MS) {
+                player.flying = !player.flying;
+                player.velocity.y = 0;
+                player.onGround = false;
+                fallPeakY = player.pos.y;
+                lastSpaceTapAt = -Infinity;
+            } else lastSpaceTapAt = now;
+        }
+    });
+    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+        touchJumpButton.addEventListener(type, (event) => {
+            if (event.pointerId !== jumpPointerId) return;
+            jumpPointerId = null;
+            keys.delete('Space');
+            jumpQueuedUntil = 0;
+        });
+    }
+    touchSettingsButton.addEventListener('click', openSettings);
+    canvas.addEventListener('pointerdown', (event) => {
+        if (!touchEnabled || event.pointerType !== 'touch' || !worldActive || isDead || inventoryOpen || commandOpen || settingsOpen || commandBlockEditorOpen || nameTagOpen) return;
+        event.preventDefault();
+        if (touchLookPointerId !== null) return;
+        lastTouchAt = performance.now();
+        touchLookPointerId = event.pointerId;
+        touchLookStart = { x: event.clientX, y: event.clientY, lastX: event.clientX, lastY: event.clientY, dragged: false };
+        canvas.setPointerCapture(event.pointerId);
+        touchHoldTimer = window.setTimeout(() => {
+            if (touchLookPointerId !== event.pointerId || touchLookStart?.dragged) return;
+            setPointerAim(touchLookStart.x, touchLookStart.y);
+            if (getAimNpc()) return;
+            touchMiningPointerId = event.pointerId;
+            toolSwingStartedAt = performance.now();
+            if (currentGameMode === 'creative') removeBlock(getAimHit(), false);
+            else { miningHeld = true; resetMiningTarget(); }
+        }, TOUCH_HOLD_MS);
+    });
+    canvas.addEventListener('pointermove', (event) => {
+        if (event.pointerId !== touchLookPointerId || !touchLookStart) return;
+        event.preventDefault();
+        const state = touchLookStart;
+        if (touchMiningPointerId !== null) return;
+        if (!state.dragged && Math.hypot(event.clientX - state.x, event.clientY - state.y) >= TOUCH_DRAG_PX) {
+            state.dragged = true;
+            window.clearTimeout(touchHoldTimer);
+        }
+        if (state.dragged) {
+            const scale = 0.0023 * gameSettings.mouseSensitivity / 100;
+            player.yaw -= (event.clientX - state.lastX) * scale;
+            player.pitch = Math.max(-MAX_PITCH, Math.min(MAX_PITCH, player.pitch - (event.clientY - state.lastY) * scale));
+        }
+        state.lastX = event.clientX;
+        state.lastY = event.clientY;
+    });
+    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+        canvas.addEventListener(type, (event) => {
+            if (event.pointerId !== touchLookPointerId) return;
+            event.preventDefault();
+            window.clearTimeout(touchHoldTimer);
+            if (type === 'pointerup' && !touchLookStart?.dragged && touchMiningPointerId === null
+                && worldActive && !isDead && !inventoryOpen && !settingsOpen && !commandBlockEditorOpen && !nameTagOpen) {
+                setPointerAim(event.clientX, event.clientY);
+                if (activeItem()?.kind === 'food') useActiveItem(getAimHit());
+                else if (activeItem()?.kind === 'name_tag') useActiveItem(getAimHit());
+                else {
+                    const npc = getAimNpc();
+                    if (npc) attackNpc(npc, performance.now());
+                    else useActiveItem(getAimHit());
+                }
+            }
+            touchLookPointerId = null;
+            touchLookStart = null;
+            touchMiningPointerId = null;
+            aimPoint.set(0, 0);
+            stopMining();
+        });
+    }
+}
+
 function setupInput() {
     document.addEventListener('pointermove', updateCarriedItemPosition);
-    canvas.addEventListener('click', () => {
-        if (!worldActive || isDead || inventoryOpen || commandOpen || settingsOpen) return;
-        if (document.pointerLockElement !== canvas) canvas.requestPointerLock();
+    canvas.addEventListener('click', (event) => {
+        if (event.pointerType === 'touch' || event.sourceCapabilities?.firesTouchEvents) return;
+        if (!worldActive || isDead || inventoryOpen || commandOpen || settingsOpen || commandBlockEditorOpen || nameTagOpen) return;
+        if (performance.now() - lastTouchAt < 800) return;
+        if (document.pointerLockElement !== canvas) {
+            // The canvas still supports item use when the browser rejects pointer lock.
+            canvas.requestPointerLock()?.catch(() => {});
+        }
     });
     document.addEventListener('mousemove', (event) => {
-        if (!worldActive || isDead || inventoryOpen || commandOpen || settingsOpen || document.pointerLockElement !== canvas) return;
+        if (!worldActive || isDead || inventoryOpen || commandOpen || settingsOpen || commandBlockEditorOpen || nameTagOpen || document.pointerLockElement !== canvas) return;
         const mouseScale = 0.0023 * gameSettings.mouseSensitivity / 100;
         player.yaw -= event.movementX * mouseScale;
         player.pitch -= event.movementY * mouseScale;
         player.pitch = Math.max(-MAX_PITCH, Math.min(MAX_PITCH, player.pitch));
     });
     document.addEventListener('keydown', (event) => {
+        if (nameTagOpen) {
+            if (event.code === 'Escape') {
+                event.preventDefault();
+                closeNameTagEditor();
+            }
+            return;
+        }
+        if (commandBlockEditorOpen) {
+            if (event.code === 'Escape') {
+                event.preventDefault();
+                closeCommandBlockEditor();
+            }
+            return;
+        }
         if (settingsOpen) {
             event.preventDefault();
             if (bindingCaptureName) applyBinding(event.code);
@@ -3123,7 +3139,7 @@ function setupInput() {
             openChat(event.code === 'Slash' ? '/' : '');
             return;
         }
-        if (event.code === 'KeyE' || event.code === 'Tab') {
+        if (event.code === 'Tab') {
             event.preventDefault();
             if (worldActive && !event.repeat) toggleInventory();
             return;
@@ -3147,10 +3163,11 @@ function setupInput() {
         if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(event.code)) event.preventDefault();
         if (!worldActive || isDead || inventoryOpen) return;
         keys.add(event.code);
-        if (!event.repeat && event.code === gameSettings.placeKey && document.pointerLockElement === canvas) {
+        if (!event.repeat && (event.code === gameSettings.placeKey || event.code === 'KeyE')) {
             useActiveItem(getAimHit());
         }
-        if (event.code === 'Space' && !event.repeat && currentGameMode === 'creative') {
+        if (event.code === 'Space' && !event.repeat && currentGameMode === 'creative'
+            && !ladderContactAtPlayer(player.pos)) {
             const now = performance.now();
             if (now - lastSpaceTapAt <= DOUBLE_SPACE_WINDOW_MS) {
                 player.flying = !player.flying;
@@ -3186,12 +3203,13 @@ function setupInput() {
         }
     });
     document.addEventListener('wheel', (event) => {
-        if (!worldActive || isDead || inventoryOpen || commandOpen || settingsOpen || document.pointerLockElement !== canvas) return;
+        if (!worldActive || isDead || inventoryOpen || commandOpen || settingsOpen || commandBlockEditorOpen || nameTagOpen || document.pointerLockElement !== canvas) return;
         event.preventDefault();
         selectSlot(selectedSlot + (event.deltaY > 0 ? 1 : -1));
     }, { passive: false });
     window.addEventListener('blur', () => {
         keys.clear();
+        resetTouchMovement();
         player.sprinting = false;
         player.sprintArmed = false;
         player.sneaking = false;
@@ -3199,8 +3217,20 @@ function setupInput() {
         stopMining();
     });
     canvas.addEventListener('mousedown', (event) => {
-        if (!worldActive || isDead || inventoryOpen || commandOpen || settingsOpen || document.pointerLockElement !== canvas) return;
+        if (event.sourceCapabilities?.firesTouchEvents) return;
+        if (!worldActive || isDead || inventoryOpen || commandOpen || settingsOpen || commandBlockEditorOpen || nameTagOpen) return;
         const mouseCode = `Mouse${event.button}`;
+        const useItem = mouseCode === gameSettings.placeKey || (event.button === 2 && activeItemId() === 'name_tag');
+        if (document.pointerLockElement !== canvas) {
+            if (!useItem) return;
+            setPointerAim(event.clientX, event.clientY);
+            try {
+                useActiveItem(getAimHit());
+            } finally {
+                aimPoint.set(0, 0);
+            }
+            return;
+        }
         keys.add(mouseCode);
         if (mouseCode === gameSettings.sneakKey && !player.flying) {
             player.sneaking = true;
@@ -3210,7 +3240,10 @@ function setupInput() {
         if (event.button === 0) {
             const now = performance.now();
             const aimedNpc = getAimNpc();
-            if (aimedNpc) {
+            if (activeItemId() === 'protection_wand') {
+                stopMining();
+                useProtectionWand(getAimHit());
+            } else if (aimedNpc) {
                 stopMining();
                 attackNpc(aimedNpc, now);
             } else {
@@ -3222,7 +3255,7 @@ function setupInput() {
                 }
             }
         }
-        if (mouseCode === gameSettings.placeKey) useActiveItem(getAimHit());
+        if (useItem) useActiveItem(getAimHit());
     });
     document.addEventListener('mouseup', (event) => {
         const mouseCode = `Mouse${event.button}`;
@@ -3245,7 +3278,8 @@ function setupInput() {
         });
     }
     document.addEventListener('mousedown', (event) => {
-        if (!settingsOpen || !bindingCaptureName || event.target.closest('[data-binding]')) return;
+        if (!settingsOpen || !bindingCaptureName || event.target.closest('[data-binding]')
+            || settingsCloseButton.contains(event.target)) return;
         event.preventDefault();
         event.stopPropagation();
         applyBinding(`Mouse${event.button}`);
@@ -3285,6 +3319,38 @@ function setupInput() {
         saveGameSettings();
         applyTransparencySetting();
     });
+    commandBlockCloseButton.addEventListener('click', closeCommandBlockEditor);
+    nameTagCancel.addEventListener('click', closeNameTagEditor);
+    nameTagForm.addEventListener('submit', (event) => {
+        event.preventDefault();
+        saveNameTag();
+    });
+    commandBlockSaveButton.addEventListener('click', saveCommandBlockSource);
+    commandBlockImportButton.addEventListener('click', () => commandBlockImport.click());
+    commandBlockImport.addEventListener('change', async () => {
+        const file = commandBlockImport.files?.[0];
+        if (!file) return;
+        if (file.size > 100_000) {
+            commandBlockStatus.textContent = '文件不能超过 100000 字节。';
+            return;
+        }
+        const key = commandBlockEditorKey;
+        try {
+            const source = await file.text();
+            if (commandBlockEditorOpen && commandBlockEditorKey === key) {
+                commandBlockSource.value = source;
+                commandBlockStatus.textContent = `已导入 ${file.name}，点击“保存代码”生效。`;
+            }
+        } catch (error) {
+            commandBlockStatus.textContent = `导入失败：${error.message}`;
+        }
+        commandBlockImport.value = '';
+    });
+    touchControlsInput.addEventListener('change', () => {
+        gameSettings.touchControls = touchControlsInput.checked;
+        saveGameSettings();
+        syncTouchControls();
+    });
     commandForm.addEventListener('submit', (event) => {
         event.preventDefault();
         submitChatInput();
@@ -3304,10 +3370,7 @@ function setupWorldMenus() {
     });
 }
 
-function animate() {
-    requestAnimationFrame(animate);
-    const delta = Math.min(clock.getDelta(), 0.05);
-    const now = performance.now();
+function updateGameplay(delta, now) {
     if (!worldActive) {
         faceHighlight.visible = false;
     } else if (isDead) {
@@ -3320,23 +3383,32 @@ function animate() {
         if (!isDead) updateNpcs(delta, now);
         if (!isDead) updateHealthRegeneration(now);
         if (!isDead) updateDroppedItems(delta, now);
-        if (!isDead && !inventoryOpen && !commandOpen && !settingsOpen) {
+        if (!isDead && !inventoryOpen && !commandOpen && !settingsOpen && !commandBlockEditorOpen && !nameTagOpen) {
             updateFaceHighlight();
             updateMining(now);
         } else {
             faceHighlight.visible = false;
-            if (commandOpen || settingsOpen) resetMiningTarget();
+            if (commandOpen || settingsOpen || commandBlockEditorOpen || nameTagOpen) resetMiningTarget();
         }
     }
-    updateHeldItemAnimation(now);
-    updateAttackCooldown(now);
-    renderer.render(scene, camera);
 }
 
+initializeWorldStorage();
+initializeRendering();
 renderInventory();
 renderSettings();
 resize();
+Promise.all([
+    import('../../omg-lang/interpreter.js'),
+    import('../../omg-lang/modules/blockverse.js')
+]).then(([language, module]) => {
+    commandRuntime = { OmgInterpreter: language.OmgInterpreter, parse: language.parse,
+        createBlockverseModule: module.createBlockverseModule };
+    for (const [key, source] of commandBlockScripts) compileCommandBlock(key, source);
+}).catch((error) => console.error('OMG-Lang 解释器加载失败。', error));
+window.setInterval(runCommandBlockTick, 200);
 setupInput();
+setupTouchControls();
 setupWorldMenus();
 const requestedWorldId = new URLSearchParams(location.search).get('world');
 if (requestedWorldId) {

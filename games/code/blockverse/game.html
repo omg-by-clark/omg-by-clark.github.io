@@ -6,11 +6,12 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Blockverse · 游戏</title>
     <link rel="icon" href="texture-packs/default-1/grass3.png" type="image/png">
-    <link rel="stylesheet" href="style.css?v=npc-combat-2">
+    <link rel="stylesheet" href="style.css?v=bed-wool-shears-1">
 </head>
 <body>
     <main id="game" class="world-inactive">
         <canvas id="world" aria-label="Blockverse world"></canvas>
+        <div id="npc-nameplates" class="npc-nameplates" aria-hidden="true" hidden></div>
         <section id="game-loading" class="game-loading" aria-live="polite">
             <div class="game-loading-card">
                 <strong id="game-loading-title">正在生成世界</strong>
@@ -19,14 +20,20 @@
                 <a id="game-loading-back" class="text-button" href="worlds.html" hidden>返回世界列表</a>
             </div>
         </section>
-        <section id="world-controls" class="world-controls" hidden><span id="save-indicator">已保存</span><button id="save-exit" type="button">保存并退出</button></section>
-        <section class="coords" aria-label="coordinates"><strong id="coords">X 0 Y 4 Z 0</strong><span id="biome-label">草原 · Plains</span><span id="mode-label">生存模式</span></section>
+        <section id="world-controls" class="world-controls" hidden><span id="save-indicator">已保存</span><button id="touch-settings" class="touch-settings-button" type="button" aria-label="设置">设置</button><button id="save-exit" type="button"><span class="desktop-exit-label">保存并退出</span><span class="touch-exit-label">退出</span></button></section>
+        <section class="coords" aria-label="coordinates"><strong id="coords">X 0 Y 4 Z 0</strong><span id="mode-label">生存模式</span></section>
         <section id="health-bar" class="health-bar" aria-label="生命值" hidden></section>
         <section id="hunger-bar" class="hunger-bar" aria-label="饱食度" hidden></section>
         <div class="crosshair" aria-hidden="true"></div>
         <svg id="attack-cooldown" class="attack-cooldown" viewBox="0 0 40 40" aria-hidden="true" hidden><circle id="attack-cooldown-circle" cx="20" cy="20" r="16" pathLength="1"></circle></svg>
         <section id="break-progress" class="break-progress" aria-label="挖掘进度" hidden><span id="break-label">挖掘中</span><div class="break-track"><div id="break-fill" class="break-fill"></div></div></section>
         <section id="hotbar" class="hotbar" aria-label="物品栏"></section>
+        <div id="touch-controls" class="touch-controls" aria-label="触屏操作">
+            <button id="touch-sprint" class="touch-action touch-sprint" type="button" aria-label="切换疾跑" aria-pressed="false">»</button>
+            <button id="touch-sneak" class="touch-action touch-sneak" type="button" aria-label="切换潜行" aria-pressed="false">↓</button>
+            <button id="touch-jump" class="touch-action touch-jump" type="button" aria-label="跳跃或上升">↑</button>
+            <div id="touch-joystick" class="touch-joystick" role="group" aria-label="移动摇杆"><div id="touch-joystick-knob" class="touch-joystick-knob"></div></div>
+        </div>
         <section id="command-console" class="command-console" hidden><div id="command-log" class="command-log" aria-live="polite"></div><form id="command-form"><span aria-hidden="true">›</span><input id="command-input" type="text" autocomplete="off" spellcheck="false" aria-label="输入消息或指令" placeholder="输入消息；以 / 开头执行指令"></form></section>
         <section id="inventory-screen" class="inventory-screen" aria-label="背包" hidden>
             <div class="inventory-panel">
@@ -46,9 +53,10 @@
                         <h2 id="controls-settings-title">按键</h2>
                         <div class="settings-row"><span>潜行按键</span><button id="setting-sneak-key" type="button" data-binding="sneakKey"></button></div>
                         <div class="settings-row"><span>输入指令按键</span><button id="setting-command-key" type="button" data-binding="commandKey"></button></div>
-                        <div class="settings-row"><span>放置方块按键</span><button id="setting-place-key" type="button" data-binding="placeKey"></button></div>
+                        <div class="settings-row"><span>副操作按键（E 也可用）</span><button id="setting-place-key" type="button" data-binding="placeKey"></button></div>
                         <div class="settings-row"><span>合成按键</span><button id="setting-craft-key" type="button" data-binding="craftKey"></button></div>
                         <div class="settings-row"><span>打开设置按键</span><button id="setting-settings-key" type="button" data-binding="settingsKey"></button></div>
+                        <label class="settings-toggle"><span><strong>触屏操作</strong><small>手机自动开启；电脑勾选后开启。</small></span><input id="touch-controls-setting" type="checkbox"></label>
                     </section>
                     <section class="settings-group" aria-labelledby="render-settings-title">
                         <h2 id="render-settings-title">渲染</h2>
@@ -62,9 +70,31 @@
                 <p id="settings-status" class="settings-status" aria-live="polite"></p>
             </div>
         </section>
+        <section id="command-block-editor" class="command-block-editor" aria-label="Command Block 编辑器" hidden>
+            <div class="command-block-panel">
+                <div class="command-block-heading"><div><h1>Command Block</h1><p>编写或导入 .omg 代码，并选择触发方式。</p></div><button id="command-block-close" type="button" aria-label="关闭编辑器">×</button></div>
+                <label class="command-block-trigger-label" for="command-block-trigger">触发方式
+                    <select id="command-block-trigger"><option value="once">运行 1 次（蓝色，每次进入世界运行一次）</option><option value="repeat">每刻刷新（翠绿色，每 0.2 秒运行一次）</option></select>
+                </label>
+                <textarea id="command-block-source" spellcheck="false" aria-label="OMG 代码" placeholder="import blockverse as blvs"></textarea>
+                <div class="command-block-actions"><input id="command-block-import" type="file" accept=".omg,text/plain" hidden><button id="command-block-import-button" type="button">导入 OMG 代码</button><button id="command-block-save" type="button">保存代码</button></div>
+                <p id="command-block-status" role="status"></p>
+            </div>
+        </section>
+        <section id="name-tag-editor" class="name-tag-editor" role="dialog" aria-modal="true" aria-labelledby="name-tag-title" hidden>
+            <form id="name-tag-form" class="name-tag-panel">
+                <h1 id="name-tag-title">给生物命名</h1>
+                <label for="name-tag-input">名字（最多 20 个字）</label>
+                <input id="name-tag-input" type="text" maxlength="20" autocomplete="off" spellcheck="false">
+                <p id="name-tag-status" role="status"></p>
+                <div class="name-tag-actions"><button id="name-tag-cancel" type="button">取消</button><button type="submit">命名</button></div>
+            </form>
+        </section>
         <section id="death-screen" class="death-screen" aria-live="assertive" hidden><div class="death-content"><h1>你死了！</h1><p id="death-reason-zh" class="death-reason-zh">坠入虚空</p><p class="respawn-message">将于 <strong id="respawn-countdown">3</strong> 秒重生</p></div></section>
     </main>
     <script src="../chrome-dino-3d/libs/three/three.min.js"></script>
-    <script src="game.js?v=settings-view-2"></script>
+    <script src="render.js?v=frame-budget-1"></script>
+    <script src="world.js?v=frame-budget-1"></script>
+    <script src="game.js?v=biomes-2"></script>
 </body>
 </html>

@@ -18,6 +18,7 @@
                         <label><span>世界名称</span><input id="world-name" type="text" maxlength="32" placeholder="我的世界" autocomplete="off"></label>
                         <label><span>种子</span><input id="world-seed" type="text" maxlength="64" placeholder="留空则随机生成" autocomplete="off"></label>
                         <label><span>默认游戏模式</span><select id="world-mode"><option value="survival">生存模式</option><option value="creative">创造模式</option></select></label>
+                        <label><span>地图类型</span><select id="world-type"><option value="normal">普通世界</option><option value="building">建筑模式（虚空）</option></select></label>
                         <button class="menu-button create-world-button" type="submit">生成世界</button>
                     </form>
                     <p id="world-storage-status" class="world-storage-status" aria-live="polite"></p>
@@ -27,6 +28,6 @@
             </section>
         </section>
     </main>
-    <script src="worlds.js?v=1"></script>
+    <script src="worlds.js?v=biomes-2"></script>
 </body>
 </html>
