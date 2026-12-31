@@ -1,0 +1,41 @@
+/* 灯身边缘贴齐 SVG 视口，gap 就是两个灯笼之间的实际距离。 */
+.new-year-lanterns {
+    display: flex;
+    justify-content: center;
+    gap: 5px;
+    height: 70px;
+    margin-bottom: 12px;
+    pointer-events: none;
+}
+.new-year-lantern {
+    position: relative;
+    flex: 0 0 48px;
+    width: 48px;
+    height: calc(48px * 192 / 155);
+    color: #ff4757;
+    animation: omg-lantern-light 3s steps(1, end) infinite;
+}
+.new-year-lantern:nth-child(even) { animation-delay: -1.5s; }
+.new-year-lantern svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.new-year-lantern .lantern-body { fill: currentColor; }
+.new-year-lantern .lantern-trim { fill: #ffd166; }
+.new-year-lantern .lantern-thread { stroke: currentColor; }
+/* 不使用模糊或投影，光晕只占底部往下的 10px，左右和上方没有光。 */
+.new-year-lantern::after {
+    content: '';
+    position: absolute;
+    top: 100%;
+    left: 0;
+    width: 100%;
+    height: 10px;
+    background: radial-gradient(ellipse 50% 100% at 50% 0%, currentColor 0%, transparent 100%);
+    opacity: 0.65;
+}
+@keyframes omg-lantern-light {
+    0%, 100% { color: #ff4757; }
+    50% { color: #ffd166; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .new-year-lantern { animation: none; }
+    .new-year-lantern:nth-child(even) { color: #ffd166; }
+}
